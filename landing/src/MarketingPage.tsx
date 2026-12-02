@@ -88,8 +88,8 @@ export function MarketingPage() {
             <p className="eyebrow">For GTM and Marketing Ops</p>
             <h1>Helping sales teams communicate better.</h1>
             <p className="hero-lede">
-              The fastest way to go from idea to execution in Gong, Outreach, Salesloft, Apollo,
-              and more.
+              Jargon turns a signal into the right, coordinated next action—across channels, reps,
+              and the CRM.
             </p>
             <div className="hero-actions">
               <a

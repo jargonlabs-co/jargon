@@ -6,6 +6,7 @@ import { ToolApp } from './components/ToolApp'
 import { MarketingPage } from './MarketingPage'
 import { ChangelogPage } from './components/ChangelogPage'
 import { DocsPage } from './components/DocsPage'
+import { PrivacyPage } from './components/PrivacyPage'
 import { ConnectClaude } from './components/ConnectClaude'
 import { IconPage } from './components/IconPage'
 import { normalizeAuthRedirect } from './authLink'
@@ -71,6 +72,10 @@ function Root() {
 
   if (path === '/docs' || path === '/docs/') {
     return <DocsPage signedIn={Boolean(user)} onOpenApp={() => navigate('/')} />
+  }
+
+  if (path === '/privacy' || path === '/privacy/') {
+    return <PrivacyPage signedIn={Boolean(user)} onOpenApp={() => navigate('/')} />
   }
 
   if (user && toolId) {

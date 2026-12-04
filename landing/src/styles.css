@@ -2250,6 +2250,12 @@ button {
   color: var(--accent-strong);
 }
 
+.docs-block a:not(.btn) {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .docs-actions {
   display: flex;
   flex-wrap: wrap;

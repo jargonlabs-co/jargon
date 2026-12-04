@@ -5,6 +5,7 @@ import { AccountApp, toolPath } from './components/account/AccountApp'
 import { ToolApp } from './components/ToolApp'
 import { MarketingPage } from './MarketingPage'
 import { ChangelogPage } from './components/ChangelogPage'
+import { DocsPage } from './components/DocsPage'
 import { ConnectClaude } from './components/ConnectClaude'
 import { IconPage } from './components/IconPage'
 import { normalizeAuthRedirect } from './authLink'
@@ -66,6 +67,10 @@ function Root() {
 
   if (path === '/changelog' || path === '/changelog/') {
     return <ChangelogPage signedIn={Boolean(user)} onOpenApp={() => navigate('/')} />
+  }
+
+  if (path === '/docs' || path === '/docs/') {
+    return <DocsPage signedIn={Boolean(user)} onOpenApp={() => navigate('/')} />
   }
 
   if (user && toolId) {

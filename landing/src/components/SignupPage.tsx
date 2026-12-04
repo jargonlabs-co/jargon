@@ -77,6 +77,7 @@ export function SignupPage({ onSignIn }: { onSignIn: () => void }) {
           <a href="#connect">Connect</a>
           <a href="#build">Build</a>
           <a href="#execute">Execute</a>
+          <a href="/docs">Docs</a>
         </nav>
         <div className="nav-actions">
           <a className="nav-login" href="/login" onClick={signIn}>
@@ -194,6 +195,9 @@ export function SignupPage({ onSignIn }: { onSignIn: () => void }) {
         <a className="footer-brand" href="/">
           <LogoMark size={22} />
           <span>Jargon</span>
+        </a>
+        <a className="footer-link" href="/docs">
+          Docs
         </a>
         <a className="footer-link" href="/changelog">
           Changelog

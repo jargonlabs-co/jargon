@@ -2178,6 +2178,95 @@ button {
   letter-spacing: -0.01em;
 }
 
+/* ——— Docs ——— */
+
+.docs {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 132px clamp(20px, 4vw, 48px) 96px;
+}
+
+.docs-intro h1 {
+  font-family: var(--display);
+  font-size: clamp(2.6rem, 5vw, 4.2rem);
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  margin-bottom: 16px;
+}
+
+.docs-intro p:last-child {
+  max-width: 38rem;
+  font-size: 1.08rem;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.docs-block {
+  margin-top: 48px;
+  padding-top: 28px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.docs-block h2 {
+  font-family: var(--display);
+  font-size: 1.8rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  margin-bottom: 14px;
+}
+
+.docs-block p,
+.docs-block li {
+  font-size: 1.02rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.docs-block ol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 1.25rem;
+}
+
+.docs-block .docs-url code,
+.docs-block pre code {
+  display: block;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #1a1f21;
+  color: #e8eee9;
+  font-family: var(--mono);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.docs-block li code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  color: var(--accent-strong);
+}
+
+.docs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.docs-block pre {
+  margin-bottom: 12px;
+}
+
+.docs-block p + p,
+.docs-block pre + p {
+  margin-top: 12px;
+  color: var(--text-muted);
+}
+
 /* ——— Motion ——— */
 
 @keyframes rise {

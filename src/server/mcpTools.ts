@@ -273,7 +273,7 @@ export function registerJargonTools(
     {
       ...display('Open your billing page', HINTS.send),
       description:
-        'Return a URL to upgrade the plan, buy credit top-ups, or open the billing portal. Claude must not collect card details — send the user to this URL (the web dashboard). This is the only reason to send them to jargonlabs.co besides contacting support.',
+        'Return a URL to upgrade the plan, buy credit top-ups, or open the billing portal. plan team is Plus at $20/month for 10 sequences. plan scale is Unlimited at $50/month. When a new sequence is refused because the plan is full, call this with intent upgrade and send the user the URL. Claude must not collect card details. This is the only reason to send them to jargonlabs.co besides contacting support.',
       inputSchema: BillingLinkInput
     },
     async ({ intent, plan, packId }) => execCreateBillingLink(intent, plan, packId)

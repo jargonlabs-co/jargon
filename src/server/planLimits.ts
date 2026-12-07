@@ -51,7 +51,16 @@ export function orgAllowsDncCalls(store: DataStore, orgId: string): boolean {
   return orgHasMemberIn(store, orgId, emailFlag('JARGON_ALLOW_DNC_CALLS_EMAILS'))
 }
 
-/** Enforce Free-tier maxTools before creating a tool. */
+function upgradeAsk(planId: PlanId, billingUrl?: string): string {
+  const offer =
+    planId === 'team'
+      ? 'Unlimited is $50/month for as many sequences as you need. Call create_billing_link with intent upgrade and plan scale.'
+      : 'Plus is $20/month for 10 sequences. Unlimited is $50/month. Call create_billing_link with intent upgrade and plan team, or plan scale.'
+  const link = billingUrl ? ` Send the user to ${billingUrl}.` : ''
+  return `${offer} Do not collect card details.${link}`
+}
+
+/** Stop a new sequence when the plan's sequence cap is full, and tell the model to offer an upgrade. */
 export async function assertCanCreateTool(
   billing: BillingService,
   store: DataStore,
@@ -65,8 +74,9 @@ export async function assertCanCreateTool(
 
   const used = countOrgTools(store, orgId)
   if (used >= plan.maxTools) {
+    const noun = plan.maxTools === 1 ? 'sequence' : 'sequences'
     throw new PlanLimitError(
-      `${plan.name} plan allows ${plan.maxTools} tool${plan.maxTools === 1 ? '' : 's'}. Upgrade to create more.`
+      `${plan.name} includes ${plan.maxTools} ${noun}. To build another, ${upgradeAsk(planId, credits.billingUrl)}`
     )
   }
 }

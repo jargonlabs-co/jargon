@@ -125,24 +125,29 @@ export function createStripeAdapter(config: ServerConfig, billing: () => Billing
     if (input.intent === 'upgrade') {
       const plan: PlanId = input.plan && isPlanId(input.plan) && input.plan !== 'free' ? input.plan : 'team'
       const catalog = PLANS[plan]
-      if (!catalog.amountCents) {
+      if (!catalog.amountCents || !catalog.interval) {
         return {
           url: appBilling,
           provider: 'pending',
-          message: 'Scale is billed with a custom invoice. Email tara@jargonlabs.co to upgrade.'
+          message: `${catalog.name} is not available for card checkout.`
         }
       }
+      const priceId = plan === 'scale' ? config.stripe.priceScale : config.stripe.priceTeam
       const session = await stripeForm(config.stripe.secretKey, 'checkout/sessions', {
         mode: 'subscription',
         customer,
         success_url: `${appBilling}?checkout=success`,
         cancel_url: `${appBilling}?checkout=cancel`,
-        'line_items[0][quantity]': '1',
-        'line_items[0][price_data][currency]': 'usd',
-        'line_items[0][price_data][unit_amount]': String(catalog.amountCents),
-        'line_items[0][price_data][product_data][name]': `Jargon ${catalog.name}`,
-        'line_items[0][price_data][product_data][description]': `${catalog.monthlyCredits.toLocaleString()} credits / month`,
-        'line_items[0][price_data][recurring][interval]': 'month',
+        ...(priceId
+          ? { 'line_items[0][price]': priceId, 'line_items[0][quantity]': '1' }
+          : {
+              'line_items[0][quantity]': '1',
+              'line_items[0][price_data][currency]': 'usd',
+              'line_items[0][price_data][unit_amount]': String(catalog.amountCents),
+              'line_items[0][price_data][product_data][name]': `Jargon ${catalog.name}`,
+              'line_items[0][price_data][product_data][description]': catalog.description,
+              'line_items[0][price_data][recurring][interval]': catalog.interval
+            }),
         'metadata[org_id]': input.orgId,
         'metadata[intent]': 'upgrade',
         'metadata[plan]': plan,

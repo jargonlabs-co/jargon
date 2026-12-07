@@ -34,26 +34,26 @@ export const PLANS: Record<PlanId, PlanCatalog> = {
     monthlyCredits: 100,
     amountCents: 0,
     interval: 'month',
-    maxTools: 2,
-    description: 'Connect Claude, ship a couple of sequences, and try live outbound.'
+    maxTools: 1,
+    description: 'One sequence. Upgrade to build another.'
   },
   team: {
     id: 'team',
-    name: 'Team',
+    name: 'Plus',
     monthlyCredits: 2000,
-    amountCents: 4900,
+    amountCents: 2000,
     interval: 'month',
-    maxTools: null,
-    description: 'Monthly credits, live outbound, and credit top-ups for the revenue team.'
+    maxTools: 10,
+    description: '10 sequences. $20 a month.'
   },
   scale: {
     id: 'scale',
-    name: 'Scale',
+    name: 'Unlimited',
     monthlyCredits: 20000,
-    amountCents: 0,
-    interval: null,
+    amountCents: 5000,
+    interval: 'month',
     maxTools: null,
-    description: 'Custom grant, invoicing, and higher concurrency. Talk to us.'
+    description: 'Unlimited sequences. $50 a month.'
   }
 }
 

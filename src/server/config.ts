@@ -85,6 +85,9 @@ export interface ServerConfig {
     secretKey: string
     webhookSecret: string
     publishableKey: string
+    /** Stripe Price ids from `stripe prices create`. Checkout uses these when set. */
+    priceTeam: string
+    priceScale: string
   }
   /** Prompt → DeploySpec compile (OpenAI and/or Anthropic). */
   llm: {
@@ -290,7 +293,9 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     stripe: {
       secretKey: (process.env.STRIPE_SECRET_KEY ?? '').trim(),
       webhookSecret: (process.env.STRIPE_WEBHOOK_SECRET ?? '').trim(),
-      publishableKey: (process.env.STRIPE_PUBLISHABLE_KEY ?? '').trim()
+      publishableKey: (process.env.STRIPE_PUBLISHABLE_KEY ?? '').trim(),
+      priceTeam: (process.env.STRIPE_PRICE_TEAM ?? '').trim(),
+      priceScale: (process.env.STRIPE_PRICE_SCALE ?? '').trim()
     },
     llm: {
       // Opt-in only — rule catalog compiles by default (no token cost).

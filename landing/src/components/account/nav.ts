@@ -76,9 +76,9 @@ export function previewSnapshot(): AccountSnapshot {
     },
     catalog: {
       plans: [
-        { id: 'free', name: 'Free', monthlyCredits: 100, amountCents: 0, description: 'Connect Claude and ship a couple of sequences.' },
-        { id: 'team', name: 'Team', monthlyCredits: 2000, amountCents: 4900, description: 'Monthly credits, live outbound, and top-ups.' },
-        { id: 'scale', name: 'Scale', monthlyCredits: 20000, amountCents: 0, description: 'Custom grant and invoicing.' }
+        { id: 'free', name: 'Free', monthlyCredits: 100, amountCents: 0, description: 'One sequence. Upgrade to build another.' },
+        { id: 'team', name: 'Plus', monthlyCredits: 2000, amountCents: 2000, description: '10 sequences. $20 a month.' },
+        { id: 'scale', name: 'Unlimited', monthlyCredits: 20000, amountCents: 5000, description: 'Unlimited sequences. $50 a month.' }
       ],
       packs: [
         { id: 'credits_500', credits: 500, amountCents: 2000, label: '500 credits' },

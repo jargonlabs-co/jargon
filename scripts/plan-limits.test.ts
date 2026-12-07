@@ -76,7 +76,11 @@ db.projects.push(
 
 const store = memoryStore(db)
 assert.equal(countOrgTools(store, orgId), 2)
-assert.equal(PLANS.free.maxTools, 2)
+assert.equal(PLANS.free.maxTools, 1)
+assert.equal(PLANS.team.amountCents, 2000)
+assert.equal(PLANS.team.maxTools, 10)
+assert.equal(PLANS.scale.amountCents, 5000)
+assert.equal(PLANS.scale.maxTools, null)
 assert.ok(new PlanLimitError('cap').code === 'plan_limit')
 
 const freeBilling = {

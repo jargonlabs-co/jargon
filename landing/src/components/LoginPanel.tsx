@@ -125,14 +125,18 @@ export function LoginPanel({
         setInfo(result.message)
         return
       }
+      if (mode === 'register' && (!name.trim() || !orgName.trim())) {
+        setError('Name and organization are required.')
+        return
+      }
       const payload =
         mode === 'login'
           ? await api.login(email.trim(), password)
           : await api.register({
               email: email.trim(),
               password,
-              name: name.trim() || undefined,
-              orgName: orgName.trim() || undefined
+              name: name.trim(),
+              orgName: orgName.trim()
             })
       if ('verificationRequired' in payload) {
         stashAuthFlash({ info: payload.message, confirm: true, email: email.trim() })
@@ -230,7 +234,13 @@ export function LoginPanel({
             <>
               <label>
                 Your name
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tara" />
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="John Doe"
+                  required
+                  autoComplete="name"
+                />
               </label>
               <label>
                 Organization
@@ -238,6 +248,8 @@ export function LoginPanel({
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
                   placeholder="Acme Outbound"
+                  required
+                  autoComplete="organization"
                 />
               </label>
             </>

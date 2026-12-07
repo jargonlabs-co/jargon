@@ -204,7 +204,7 @@ export const api = {
       body: JSON.stringify({ email, password })
     })
   },
-  register(input: { email: string; password: string; name?: string; orgName?: string }) {
+  register(input: { email: string; password: string; name: string; orgName: string }) {
     return request<AuthPayload | { verificationRequired: true; email: string; message: string }>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(input)

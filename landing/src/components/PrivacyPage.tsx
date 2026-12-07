@@ -137,7 +137,7 @@ export function PrivacyPage({ signedIn, onOpenApp }: Props) {
         <a className="footer-link" href="/changelog">
           Changelog
         </a>
-        <p>Helping sales teams communicate better.</p>
+        <p>Helping sales teams execute better.</p>
       </footer>
     </div>
   )

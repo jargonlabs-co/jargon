@@ -117,6 +117,17 @@ describe('email verification on sign-up', () => {
     assert.equal(store.db.users.length, 0)
     const signup = supabase.requests.find((r) => r.path.startsWith('POST /auth/v1/signup'))!
     assert.match(decodeURIComponent(signup.path), /redirect_to=https:\/\/app\.test\/login\?verified=1/)
+    assert.deepEqual(signup.body.data, { name: 'Nia', orgName: 'Acme' })
+    assert.equal(supabase.users.get('new@acme.com')?.meta.name, 'Nia')
+    assert.equal(supabase.users.get('new@acme.com')?.meta.orgName, 'Acme')
+  })
+
+  it('sign-up requires a name and an organization', async () => {
+    const missing = await post('/auth/register', { email: 'no-name@acme.com', password: 'secret123', orgName: 'Acme' })
+    assert.equal(missing.status, 400)
+    const blank = await post('/auth/register', { email: 'blank@acme.com', password: 'secret123', name: '  ', orgName: '  ' })
+    assert.equal(blank.status, 400)
+    assert.equal(supabase.users.size, 1)
   })
 
   it('sign-in is refused until the email is confirmed', async () => {

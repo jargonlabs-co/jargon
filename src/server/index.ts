@@ -259,8 +259,10 @@ export async function createApi(store: DataStore, config: ServerConfig = loadCon
       name?: string
       orgName?: string
     }
-    if (!email?.trim() || !password || password.length < 6) {
-      res.status(400).json({ error: 'email and password (6+ chars) required' })
+    const trimmedName = name?.trim() ?? ''
+    const trimmedOrg = orgName?.trim() ?? ''
+    if (!trimmedName || !trimmedOrg || !email?.trim() || !password || password.length < 6) {
+      res.status(400).json({ error: 'name, organization, email, and password (6+ chars) required' })
       return
     }
     const normalized = email.trim().toLowerCase()
@@ -269,8 +271,8 @@ export async function createApi(store: DataStore, config: ServerConfig = loadCon
       const signed = await signUpWithPassword(config, {
         email: normalized,
         password,
-        name: name?.trim(),
-        orgName: orgName?.trim()
+        name: trimmedName,
+        orgName: trimmedOrg
       })
       if (signed.verificationRequired) {
         // The workspace is created at the first sign-in, after the email is confirmed.
@@ -283,8 +285,8 @@ export async function createApi(store: DataStore, config: ServerConfig = loadCon
       }
       const { user, org } = provisionWorkspace(store, {
         email: normalized,
-        name: name?.trim(),
-        orgName: orgName?.trim(),
+        name: trimmedName,
+        orgName: trimmedOrg,
         supabaseUserId: signed.supabaseUser.id
       })
       res.status(201).json(authPayload(store, signed.accessToken, user, org))

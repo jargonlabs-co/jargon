@@ -87,7 +87,7 @@ export function MarketingPage() {
         <section className="hero">
           <div className="hero-copy">
             <p className="eyebrow">For GTM and Marketing Ops</p>
-            <h1>Helping sales teams communicate better.</h1>
+            <h1>Helping sales teams execute better.</h1>
             <p className="hero-lede">
               Jargon turns a signal into the right, coordinated next action—across channels, reps,
               and the CRM.
@@ -164,7 +164,7 @@ export function MarketingPage() {
         <Reveal className="section cta-section" as="section">
           <div className="cta-panel" id="demo">
             <BrandMark size={36} className="cta-mark" />
-            <h2>Helping sales teams communicate better.</h2>
+            <h2>Helping sales teams execute better.</h2>
             <a
               className="btn primary large"
               href="https://calendly.com/tara_jargonlabs/30min"
@@ -188,7 +188,7 @@ export function MarketingPage() {
         <a className="footer-link" href="/changelog">
           Changelog
         </a>
-        <p>Helping sales teams communicate better.</p>
+        <p>Helping sales teams execute better.</p>
       </footer>
     </div>
   )

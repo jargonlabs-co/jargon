@@ -4560,6 +4560,10 @@ button {
   line-height: 1.5;
 }
 
+.signup-section .btn.large {
+  margin-top: 28px;
+}
+
 .signup-book {
   display: grid;
   grid-template-columns: 1.05fr 0.95fr;

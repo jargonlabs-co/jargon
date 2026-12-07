@@ -82,17 +82,21 @@ export function verificationRedirect(config: ServerConfig): string {
  */
 export async function signUpWithPassword(
   config: ServerConfig,
-  input: { email: string; password: string; name?: string; orgName?: string }
+  input: { email: string; password: string; name: string; orgName: string }
 ): Promise<
   | { verificationRequired: false; accessToken: string; supabaseUser: SupabaseUser }
   | { verificationRequired: true; supabaseUser: SupabaseUser }
 > {
   const email = input.email.trim().toLowerCase()
+  const name = input.name.trim()
+  const orgName = input.orgName.trim()
+  if (!name || !orgName) throw new Error('name and organization are required')
   const existing = await findAuthUserByEmail(config, email)
   if (existing) {
     throw new Error('Email already registered. Sign in instead.')
   }
-  const metadata = { name: input.name ?? email.split('@')[0], orgName: input.orgName }
+  // Auth user fields: email, password. Profile fields live on the same user as metadata.
+  const metadata = { name, orgName }
 
   if (config.supabase.requireEmailVerification) {
     const { data, error } = await getSupabaseAnon(config).auth.signUp({

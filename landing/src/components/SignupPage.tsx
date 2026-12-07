@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ChatGptMark } from './ChatGptMark'
 import { ClaudeMark } from './ClaudeMark'
 import { LoginPanel } from './LoginPanel'
 import { LogoMark } from './LogoMark'
@@ -6,31 +7,19 @@ import { LogoMark } from './LogoMark'
 const STEPS = [
   {
     n: '1',
-    title: 'Create your Jargon account',
-    body: 'Your name, your company, and a password. This is the workspace you sell from.'
+    title: 'Connect your data sources',
+    body: 'The CRM, the calls, the inbox, and what’s already public.'
   },
   {
     n: '2',
-    title: 'Bring the data you already sell from',
-    body: 'Your CRM or a Clay table, connected in Claude. Jargon executes on those people.'
+    title: 'Build in any tool or sequencer',
+    body: 'Outreach, Salesloft, Gong Engage, HubSpot, or the one your team already runs.'
   },
   {
     n: '3',
-    title: 'Execute outbound in Claude',
-    body: 'The queue, the cadence, and today’s email, calls, and LinkedIn run in the chat.'
+    title: 'Push to your sales team and assign to reps',
+    body: 'The play lands with the rep who owns the book.'
   }
-]
-
-const PROMPTS = [
-  'Multithread into the accounts where the deal has stalled.',
-  'Write an 8-day cadence for the economic buyers on my named accounts.',
-  'What’s due today? Let me start with the calls.'
-]
-
-const QUEUE = [
-  { name: 'Maya Chen', meta: 'Lattice · VP Sales', next: 'Call' },
-  { name: 'Jordan Blake', meta: 'Rippling · Director', next: 'Email' },
-  { name: 'Priya Nair', meta: 'Notion · Economic buyer', next: 'LinkedIn' }
 ]
 
 export function SignupPage({ onSignIn }: { onSignIn: () => void }) {
@@ -43,7 +32,7 @@ export function SignupPage({ onSignIn }: { onSignIn: () => void }) {
     const previousDescription = description?.getAttribute('content') ?? ''
     description?.setAttribute(
       'content',
-      'Jargon lets you execute on top of your data in Claude. Work your book — email, calls, and LinkedIn — from the chat.'
+      'Jargon turns a signal into the right, coordinated next action—across channels, reps, and the CRM.'
     )
     return () => {
       document.title = previousTitle
@@ -74,9 +63,7 @@ export function SignupPage({ onSignIn }: { onSignIn: () => void }) {
           <span>Jargon</span>
         </a>
         <nav className="nav-links">
-          <a href="#connect">Connect</a>
-          <a href="#build">Build</a>
-          <a href="#execute">Execute</a>
+          <a href="#how">How it works</a>
           <a href="/docs">Docs</a>
         </nav>
         <div className="nav-actions">
@@ -89,22 +76,27 @@ export function SignupPage({ onSignIn }: { onSignIn: () => void }) {
       <main>
         <section className="signup-hero">
           <div className="signup-copy">
-            <p className="eyebrow">For enterprise sales</p>
-            <h1>Call, Email, and DM without ever leaving Claude.</h1>
+            <p className="eyebrow">For GTM and Marketing Ops</p>
+            <h1>Helping sales teams execute better.</h1>
             <p className="signup-lede">
-              Jargon lets you execute on top of your data in Claude. Your CRM or Clay table stays
-              the source. Email, calls, and LinkedIn run from that chat.
+              Jargon turns a signal into the right, coordinated next action—across channels, reps,
+              and the CRM.
             </p>
             <ul className="signup-points">
-              <li>Execute outbound on the accounts already in your data</li>
-              <li>The queue, the cadence, and today’s tasks, inside Claude</li>
-              <li>Email, calls, and LinkedIn from the same conversation</li>
+              <li>Generate more opportunities out of the data you already bought</li>
+              <li>A custom sequence, stitched from the tools you already run</li>
+              <li>A personalized play, assigned to reps</li>
             </ul>
-            <div className="hero-available" aria-label="Runs in Claude">
-              <span className="hero-available-label">Runs in</span>
+            <div className="hero-available" aria-label="Available on Claude and ChatGPT">
+              <span className="hero-available-label">Available on</span>
               <span className="hero-available-item">
                 <ClaudeMark />
                 Claude
+              </span>
+              <span className="hero-available-sep" aria-hidden="true" />
+              <span className="hero-available-item">
+                <ChatGptMark />
+                ChatGPT
               </span>
             </div>
           </div>
@@ -115,7 +107,7 @@ export function SignupPage({ onSignIn }: { onSignIn: () => void }) {
               showBrand
               showTabs={false}
               initialMode="register"
-              registerLead="Create your account and execute on your data in Claude."
+              registerLead="Create the account your GTM team runs from."
               onModeChange={(mode) => {
                 if (mode === 'login') onSignIn()
               }}
@@ -129,10 +121,10 @@ export function SignupPage({ onSignIn }: { onSignIn: () => void }) {
           </div>
         </section>
 
-        <section className="signup-section" id="connect">
+        <section className="signup-section" id="how">
           <div className="signup-section-head">
-            <p className="eyebrow">Connect</p>
-            <h2>Bring the data you already sell from.</h2>
+            <p className="eyebrow">How it works</p>
+            <h2>Connect, build, and assign.</h2>
           </div>
           <ol className="signup-steps">
             {STEPS.map((step) => (
@@ -143,48 +135,6 @@ export function SignupPage({ onSignIn }: { onSignIn: () => void }) {
               </li>
             ))}
           </ol>
-        </section>
-
-        <section className="signup-section signup-book" id="build">
-          <div className="signup-book-copy">
-            <p className="eyebrow">Build</p>
-            <h2>Turn that data into a queue and a cadence.</h2>
-            <p>
-              Jargon sits on the CRM or Clay table you already use and runs the work from Claude —
-              email, a call, or a LinkedIn note, with the context on the contact.
-            </p>
-          </div>
-          <div className="signup-preview" aria-hidden="true">
-            <div className="cg-ui">
-              <div className="cg-ui-head">
-                <strong>Named accounts · This quarter</strong>
-                <span>3 contacts · Email · Call · LinkedIn</span>
-              </div>
-              <div className="cg-people">
-                {QUEUE.map((row, index) => (
-                  <div key={row.name} className={`cg-person ${index === 0 ? 'on' : ''}`}>
-                    <div>
-                      <div className="cg-name">{row.name}</div>
-                      <div className="cg-meta">{row.meta}</div>
-                    </div>
-                    <span className="cg-pill">{row.next}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="signup-section" id="execute">
-          <div className="signup-section-head">
-            <p className="eyebrow">Execute</p>
-            <h2>Who to work, and what’s due.</h2>
-          </div>
-          <ul className="signup-prompts">
-            {PROMPTS.map((prompt) => (
-              <li key={prompt}>{prompt}</li>
-            ))}
-          </ul>
           <a className="btn primary large" href="#create-account">
             Create your account
           </a>
@@ -202,7 +152,7 @@ export function SignupPage({ onSignIn }: { onSignIn: () => void }) {
         <a className="footer-link" href="/changelog">
           Changelog
         </a>
-        <p>Helping sales teams communicate better.</p>
+        <p>Helping sales teams execute better.</p>
       </footer>
     </div>
   )

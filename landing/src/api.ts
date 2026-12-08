@@ -362,8 +362,8 @@ export const api = {
   }
 }
 
-/** Public MCP origin Claude should use (logo + OAuth). Do not point this at Railway. */
-export const PUBLIC_MCP_URL = 'https://api.jargonlabs.co/mcp'
+/** Public MCP origin Claude should use. api.jargonlabs.co has no DNS; www is the live host. */
+export const PUBLIC_MCP_URL = 'https://www.jargonlabs.co/mcp'
 
 function isLocalApi(base: string): boolean {
   return /localhost|127\.0\.0\.1/i.test(base)
@@ -373,6 +373,11 @@ function isRailwayHosted(url: string): boolean {
   return /railway\.app|jargon-api-production/i.test(url)
 }
 
+/** api.jargonlabs.co does not resolve, so a stored or returned copy must not be prefilled. */
+function isUnreachableMcpHost(url: string): boolean {
+  return /\/\/api\.jargonlabs\.co(\/|$)/i.test(url)
+}
+
 export function getMcpUrl(): string {
   const base = getApiBase()
   if (isLocalApi(base)) return `${base}/mcp`
@@ -380,7 +385,7 @@ export function getMcpUrl(): string {
 }
 
 export function resolveMcpUrl(url?: string | null): string {
-  if (!url || isRailwayHosted(url)) return getMcpUrl()
+  if (!url || isRailwayHosted(url) || isUnreachableMcpHost(url)) return getMcpUrl()
   return url
 }
 

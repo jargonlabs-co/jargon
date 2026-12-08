@@ -92,10 +92,7 @@ export function ConnectClaude() {
     return (
       <ConnectShell title="Add Jargon to Claude" subtitle={CONNECTOR_TAGLINE}>
         <div className="connect-claude-card connect-claude-offer">
-          <p>
-            Run outbound with Jargon inside Claude: turn a list into a dialer, a cadence, or today’s
-            tasks, and work them from the chat.
-          </p>
+          <p>Connect your data, connect Jargon to Claude, and then build anything you can imagine.</p>
           <a className="btn primary" href={getClaudeConnectorInstallUrl()} target="_blank" rel="noreferrer">
             Add connector in Claude
           </a>

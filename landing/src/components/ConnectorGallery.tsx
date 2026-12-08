@@ -1,4 +1,4 @@
-export const CONNECTOR_TAGLINE = 'Build queues, cadences, and dialers in Claude.'
+export const CONNECTOR_TAGLINE = 'Build across any data set, tool, and team'
 
 export const CONNECTOR_DESCRIPTION =
   'Run outbound with Jargon inside Claude: turn a researched list into an outbound dialer, a multi-day cadence, or today’s tasks without leaving the conversation. Jargon stores the people and runs email, phone, and LinkedIn from the matching UI in chat. Ask things like “Build an outbound dialer for GTM Engineers in the US,” and Jargon stands it up so you can work the book from Claude.'

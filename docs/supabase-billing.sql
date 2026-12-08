@@ -162,3 +162,24 @@ begin
   return jsonb_build_object('ok', true, 'creditsUsed', p_amount);
 end;
 $$;
+
+-- The API uses the service role. These tables stay closed to the anon and authenticated keys.
+alter table public.org_billing enable row level security;
+alter table public.credit_wallets enable row level security;
+alter table public.credit_lots enable row level security;
+alter table public.credit_ledger enable row level security;
+alter table public.usage_daily enable row level security;
+
+revoke all on table public.org_billing from anon, authenticated;
+revoke all on table public.credit_wallets from anon, authenticated;
+revoke all on table public.credit_lots from anon, authenticated;
+revoke all on table public.credit_ledger from anon, authenticated;
+revoke all on table public.usage_daily from anon, authenticated;
+revoke all on function public.debit_credits(text, numeric, text, text, text, text) from public, anon, authenticated;
+
+grant all on table public.org_billing to service_role;
+grant all on table public.credit_wallets to service_role;
+grant all on table public.credit_lots to service_role;
+grant all on table public.credit_ledger to service_role;
+grant all on table public.usage_daily to service_role;
+grant execute on function public.debit_credits(text, numeric, text, text, text, text) to service_role;

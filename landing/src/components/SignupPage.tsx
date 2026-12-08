@@ -84,8 +84,8 @@ export function SignupPage({ onSignIn }: { onSignIn: () => void }) {
             </p>
             <ul className="signup-points">
               <li>Generate more opportunities out of the data you already bought</li>
-              <li>A custom sequence, stitched from the tools you already run</li>
-              <li>A personalized play, assigned to reps</li>
+              <li>Pull in data from all tools and sources, regardless if it is in your CRM</li>
+              <li>Push sales plays to Gong, Salesforce, Guided Selling, Nooks, and more</li>
             </ul>
             <div className="hero-available" aria-label="Available on Claude and ChatGPT">
               <span className="hero-available-label">Available on</span>

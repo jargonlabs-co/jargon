@@ -107,7 +107,7 @@ export function SignupPage({ onSignIn }: { onSignIn: () => void }) {
               showBrand
               showTabs={false}
               initialMode="register"
-              registerLead="Create the account your GTM team runs from."
+              registerLead=""
               onModeChange={(mode) => {
                 if (mode === 'login') onSignIn()
               }}

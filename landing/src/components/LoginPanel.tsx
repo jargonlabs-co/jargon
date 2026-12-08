@@ -203,7 +203,7 @@ export function LoginPanel({
               ) : (
                 <>
                   <h2>Create your account</h2>
-                  <p>{registerLead}</p>
+                  {registerLead ? <p>{registerLead}</p> : null}
                 </>
               )}
             </div>

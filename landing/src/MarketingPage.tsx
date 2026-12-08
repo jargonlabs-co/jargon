@@ -125,7 +125,7 @@ export function MarketingPage() {
           <div className="section-inner" id="connect">
             <div className="section-copy centered wide">
               <p className="eyebrow">Sources</p>
-              <h2>Generate more opportunities out of the data you already bought.</h2>
+              <h2>Generate more opportunities out of the data you already purchased.</h2>
             </div>
             <PlayDiagram />
           </div>

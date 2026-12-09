@@ -4,8 +4,19 @@ import type { DataStore } from './store'
 import type { ServerConfig } from './config'
 import { toPublicUser } from './auth'
 import type { McpActor } from './mcpOauth'
-import { getConnection } from './connections'
-import { extractContactsFromPrompt, extractRecordsFromText, parseDeployContacts, parseRequiredContacts } from './deployContacts'
+import { getConnection, toPublicConnection } from './connections'
+import { connectGongAccessKey, gongAuthUrl } from './providers/gong'
+import { salesforceAuthUrl } from './providers/salesforce'
+import { hubspotAuthUrl } from './providers/hubspot'
+import { listExternalSequences, pushSequenceToExternal } from './sequencerPush'
+import type { SequencerProvider } from './types'
+import {
+  extractContactsReport,
+  extractRecordsReport,
+  MAX_CONTACTS,
+  parseDeployContacts,
+  parseRequiredContacts
+} from './deployContacts'
 import { assignPlay } from './playResolve'
 import { upsertEnrichment } from './enrichment'
 import {
@@ -16,10 +27,8 @@ import {
   deliverPublicMessage,
   deployPublicTool,
   emptyQueue,
-  enrollHubSpotContacts,
   enrollPublicSequence,
   latestWorkspace,
-  listHubSpotContactsForEnroll,
   promoteToRep,
   saveWorkspaceBrief,
   findOrgCall,
@@ -72,8 +81,6 @@ import { shouldAutoStartSequence, type McpTab } from '../shared/workspaceSpec'
 import { isPriorityContact, isPriorityPipelinePrompt, leadIdentity, rankLeads } from '../shared/priorityOverlay'
 import { takeCallWindow, wantsCallWindows } from '../shared/callWindow'
 import { practiceContext, VETERINARY_PRACTICES } from '../shared/veterinaryPractices'
-import { parseWarmthFilter } from '../shared/warmth'
-
 const ContactStatus = z.enum([
   'queued',
   'active',
@@ -217,7 +224,7 @@ export function registerJargonTools(
         ...meBillingFields(credits),
         claude: claudeConnectorStatus(store, config, org.id),
         ingest:
-        `${ADMIN_REPORT_ROUTE} If the user asks to build a priority pipeline or prioritize contacts, call deploy_tool with their sentence as workspace and no contact table, then show_tasks once. Hydrate Railway, Postgres, HubSpot, or a pasted list — whichever they have. Do not resume_workspace first, do not save_research, and do not ask to schedule. Do not enroll HubSpot when the workspace already has people. If the user asks to build a phone-heavy outbound sequencer for this list of vet offices, determine the best time of day to call, and sort from first to last, call deploy_tool with that sentence and no contact table, then show_tasks once. Jargon loads the vet offices, reads each Google Business profile, and orders the calls. Do not resume_workspace first, do not save_research, and do not ask to schedule. If the user asks to build a play — any audience or any fields they name, including deals, open upsell opportunities, a last-call objection, an Attention call, a brand add-on, or Google Business hours — call deploy_tool with that sentence and no contact table, then show_tasks once. That opens the ops overview: the sequence, assign to a rep or team, and Push to sequencer. Run is on the same sequence. Do not describe the task list. Jargon turns the sentence into the sequence and fills each variable. Do not resume_workspace first, do not save_research, and do not ask to schedule. Otherwise, in a new chat that is not a report or rep drilldown, call resume_workspace first — it returns JSON and does not open a workspace. Contacts are already ranked from any source. Import a list with import_list or deploy_tool when nothing is connected. Do not open the template sequence. Then save_research, which opens the one workspace. When they ask for the best or least-busy time of day to call, follow nextAction and put callWindow on each call item. Do not call show_email_workspace, show_tasks, or get_sequence in that build. After the sequence is saved, ask once whether Jargon may run it on its own. accepted on note_schedule_choice is the grant. ${SCHEDULED_BUILD} Reopen an already personalized workspace later with show_email_workspace only when the user asks to see it, never in the same turn as save_research. Do not share a web workspace URL — send the user to jargonlabs.co only for billing, plans, or support.`
+        `${ADMIN_REPORT_ROUTE} If the user asks to build a priority pipeline or prioritize contacts, call deploy_tool with their sentence as workspace and the rows another Claude connector returned, then show_tasks once. Do not resume_workspace first, do not save_research, and do not ask to schedule. If the user asks to build a phone-heavy outbound sequencer for this list of vet offices, determine the best time of day to call, and sort from first to last, call deploy_tool with that sentence and no contact table, then show_tasks once. Jargon loads the vet offices, reads each Google Business profile, and orders the calls. Do not resume_workspace first, do not save_research, and do not ask to schedule. If the user asks to build a play — any audience or any fields they name, including deals, open upsell opportunities, a last-call objection, an Attention call, a brand add-on, or Google Business hours — call deploy_tool with that sentence and no contact table, then show_tasks once. That opens the ops overview: the sequence, assign to a rep or team, and Push to sequencer. Run is on the same sequence. Do not describe the task list. Jargon turns the sentence into the sequence and fills each variable. Do not resume_workspace first, do not save_research, and do not ask to schedule. Otherwise, in a new chat that is not a report or rep drilldown, call resume_workspace first — it returns JSON and does not open a workspace. Contacts are already ranked from any source. Import a list with import_list or deploy_tool, passing the rows another Claude connector returned. Do not open the template sequence. Then save_research, which opens the one workspace. When they ask for the best or least-busy time of day to call, follow nextAction and put callWindow on each call item. Do not call show_email_workspace, show_tasks, or get_sequence in that build. After the sequence is saved, ask once whether Jargon may run it on its own. accepted on note_schedule_choice is the grant. ${SCHEDULED_BUILD} Reopen an already personalized workspace later with show_email_workspace only when the user asks to see it, never in the same turn as save_research. Do not share a web workspace URL — send the user to jargonlabs.co only for billing, plans, or support.`
       })
     }
   )
@@ -295,7 +302,7 @@ export function registerJargonTools(
     {
       ...display('Look up your prospects', HINTS.read),
       description:
-        'List prospects already in this org. When the account has no saved contacts and no HubSpot, Railway, or Postgres connection, this returns the vet offices currently on the account, including phone and Google Business hours. Do not cache PII. Do not pass org_id.',
+        'List prospects already stored for this org. With no saved contacts, this returns the vet offices on the account, including phone and Google Business hours. This does not read another Claude connector. Do not cache PII. Do not pass org_id.',
       inputSchema: z.object({
         projectId: z.string().optional(),
         status: ContactStatus.optional(),
@@ -421,7 +428,7 @@ export function registerJargonTools(
       .string()
       .min(1)
       .describe(
-        'What to build, plus the people as a markdown table, CSV, or JSON with columns Name, Company, Title, Email, LinkedIn. Do not pass a contacts array.'
+        'What to build, plus the people another Claude connector returned, as a markdown table, CSV, or JSON. A name, or a first and last name, is enough. Every column is stored and can be used in a sequence as {{column_name}}. Do not pass a contacts array.'
       )
   })
   const DeployToolInput = z.object({
@@ -430,7 +437,7 @@ export function registerJargonTools(
       .string()
       .min(1)
       .describe(
-        'What to build: outbound dialer, sequencer, cadence, etc. To ingest a list, include a markdown table, CSV, or JSON (Name, Company, Title, Email, LinkedIn). Omit the table only to hydrate HubSpot/Railway.'
+        'What to build: outbound dialer, sequencer, cadence, etc. Include the people another Claude connector returned, as a markdown table, CSV, or JSON. A name, or a first and last name, is enough. Every column is stored and can be used in a sequence as {{column_name}}.'
       )
   })
   const AddContactsInput = z.object({
@@ -439,10 +446,22 @@ export function registerJargonTools(
     people: z
       .string()
       .min(1)
-      .describe('People as a markdown table, CSV, or JSON (Name, Company, Title, Email, LinkedIn).')
+      .describe(
+        'People another Claude connector returned, as a markdown table, CSV, or JSON. A name, or a first and last name, is enough. Every column is stored and can be used in a sequence as {{column_name}}.'
+      )
   })
 
-  async function execDeploy(prompt: string, contacts: unknown, spec: unknown) {
+  function withOmitted<T extends Record<string, unknown>>(body: T, omitted = 0): T {
+    if (!omitted) return body
+    const next = typeof body.nextAction === 'string' ? body.nextAction : ''
+    return {
+      ...body,
+      omitted,
+      nextAction: `${omitted} more people were left out of this call (limit ${MAX_CONTACTS}). ${next}`.trim()
+    }
+  }
+
+  async function execDeploy(prompt: string, contacts: unknown, spec: unknown, omitted = 0) {
     if (isAdminReportAsk(prompt)) {
       return fail(
         'This is a report, not a cadence. Call show_admin once. For last quarter pass range quarter and focus reps. Do not create a workspace.'
@@ -461,17 +480,17 @@ export function registerJargonTools(
       { enroll: pipeline, billing }
     )
     if (!result.ok) return fail(result.body.error)
-    return ok(result.body)
+    return ok(withOmitted(result.body as Record<string, unknown>, omitted))
   }
 
   async function execImportList(workspace: string) {
-    const contacts = extractContactsFromPrompt(workspace)
-    if (!contacts?.length) {
+    const extracted = extractContactsReport(workspace)
+    if (!extracted?.contacts.length) {
       return fail(
-        'Put the people in workspace as a markdown table, CSV, or JSON (Name, Company, Title, Email, LinkedIn).'
+        'Put the people in workspace as a markdown table, CSV, or JSON. A name, or a first and last name, is enough. Pass the rows another Claude connector returned.'
       )
     }
-    return execDeploy(workspace, contacts, undefined)
+    return execDeploy(workspace, extracted.contacts, undefined, extracted.omitted)
   }
 
   async function execAddContacts(projectId: string, contacts: unknown) {
@@ -483,11 +502,22 @@ export function registerJargonTools(
   }
 
   async function execAddPeople(projectId: string, people: string) {
-    const contacts = extractContactsFromPrompt(people)
-    if (!contacts?.length) {
-      return fail('Put the people as a markdown table (Name | Company | Title | Email | LinkedIn).')
+    const extracted = extractContactsReport(people)
+    if (!extracted?.contacts.length) {
+      return fail(
+        'Put the people as a markdown table, CSV, or JSON. A name, or a first and last name, is enough. Pass the rows another Claude connector returned.'
+      )
     }
-    return execAddContacts(projectId, contacts)
+    const added = await execAddContacts(projectId, extracted.contacts)
+    if (!extracted.omitted || !added || !('content' in added) || !added.content?.[0] || 'isError' in added) return added
+    try {
+      const body = JSON.parse(added.content[0].text) as Record<string, unknown>
+      body.omitted = extracted.omitted
+      added.content[0].text = JSON.stringify({ ...body, omitted: extracted.omitted }, null, 2)
+    } catch {
+      /* keep the add result */
+    }
+    return added
   }
 
   server.registerTool(
@@ -495,7 +525,7 @@ export function registerJargonTools(
     {
       ...display('Add these people to an outbound list', HINTS.write),
       description:
-        'Ingest people and build the cadence structure. summary is the sentence on Claude\'s Allow card. Put people in workspace as a markdown table, CSV, or JSON. State the goal, audience, and any step count / day span (e.g. "5 touchpoints over 14 days" or "7 steps over 10 days") — Jargon builds the ladder; do not write the full day-by-day sequence in chat. Does not open a workspace. Do not call get_sequence, show_email_workspace, or show_tasks to preview the template. Research each company/prospect next, then call save_research once; that enrolls everyone and opens the one workspace, with personalized copy. Do not share a web workspace URL.',
+        'Ingest people another Claude connector already returned and build the cadence structure. summary is the sentence on Claude\'s Allow card. Put those rows in workspace as a markdown table, CSV, or JSON, with whatever columns the connector used. A name, or a first and last name, is enough. Every column is stored and can be used in a sequence as {{column_name}}. One call keeps 100 people and reports how many were left out. State the goal, audience, and any step count / day span (e.g. "5 touchpoints over 14 days" or "7 steps over 10 days") — Jargon builds the ladder; do not write the full day-by-day sequence in chat. Does not open a workspace. Do not call get_sequence, show_email_workspace, or show_tasks to preview the template. Research each company/prospect next, then call save_research once; that enrolls everyone and opens the one workspace, with personalized copy. Do not share a web workspace URL.',
       inputSchema: ImportListInput
     },
     async ({ workspace }) => execImportList(workspace)
@@ -517,10 +547,13 @@ export function registerJargonTools(
     {
       ...display('Set up a new outbound workspace', HINTS.write),
       description:
-        'Create a new outbound workspace (structure only). Do not call this to edit a sequence that already exists — call update_sequence on that projectId, with subject and body set to the rewritten copy. Do not call this for a report, rep drilldown, or last quarter — call show_admin. summary is the sentence on Claude\'s Allow card. State goal, audience, channels, and any step count / day span in workspace — Jargon owns the cadence ladder; do not outline Day 0…N in chat. Include a markdown table, CSV, or JSON to ingest a list, or omit it to hydrate Railway, Postgres, or HubSpot. Only people with an email, phone, or LinkedIn URL are kept. Does not open the workspace — follow nextAction. Do not call get_sequence, show_email_workspace, or show_tasks to preview the template sequence. If nextAction says enrichment is still writing, wait and call list_crm_contacts again; do not save_research on empty people. When contacts are ready, research each from its fields (context and attrs from the source), then save_research. That enrolls everyone and opens the one workspace. When the user asks for the best or least-busy time of day to call, the dialer is unchanged and nextAction asks for a callWindow on each call item. Exception: "build an phone heavy outbound sequencer for this list of vet offices. determine the best time of day to call the prospect and sort them from first to last" is the sentence alone, no table. Jargon loads the vet offices and orders the calls from each Google Business profile. Then call show_tasks once. Do not save_research. Exception: a priority pipeline (for example "build a priority pipeline for this week") is the sentence alone, no table. Then call show_tasks once — that is the only workspace to open. Do not save_research. Do not share a web workspace URL — work stays in Claude.',
+        'Create a new outbound workspace (structure only). Do not call this to edit a sequence that already exists — call update_sequence on that projectId, with subject and body set to the rewritten copy. Do not call this for a report, rep drilldown, or last quarter — call show_admin. summary is the sentence on Claude\'s Allow card. State goal, audience, channels, and any step count / day span in workspace — Jargon owns the cadence ladder; do not outline Day 0…N in chat. Put the people another Claude connector returned in workspace as a markdown table, CSV, or JSON. A name, or a first and last name, is enough. Every column is stored and can be used in a sequence as {{column_name}}. One call keeps 100 people and reports how many were left out. A person with a name is kept. When email, phone, or LinkedIn is missing, follow nextAction and call upsert_enrichment. Does not open the workspace — follow nextAction. Do not call get_sequence, show_email_workspace, or show_tasks to preview the template sequence. When contacts are ready, research each from its fields (context and attrs from the source), then save_research. That enrolls everyone and opens the one workspace. When the user asks for the best or least-busy time of day to call, the dialer is unchanged and nextAction asks for a callWindow on each call item. Exception: "build an phone heavy outbound sequencer for this list of vet offices. determine the best time of day to call the prospect and sort them from first to last" is the sentence alone, no table. Jargon loads the vet offices and orders the calls from each Google Business profile. Then call show_tasks once. Do not save_research. Exception: a priority pipeline (for example "build a priority pipeline for this week") includes the rows in workspace. Then call show_tasks once — that is the only workspace to open. Do not save_research. Do not share a web workspace URL — work stays in Claude.',
       inputSchema: DeployToolInput
     },
-    async ({ workspace }) => execDeploy(workspace, extractContactsFromPrompt(workspace), undefined)
+    async ({ workspace }) => {
+      const extracted = extractContactsReport(workspace)
+      return execDeploy(workspace, extracted?.contacts, undefined, extracted?.omitted ?? 0)
+    }
   )
 
   server.registerTool(
@@ -531,7 +564,10 @@ export function registerJargonTools(
       _meta: APP_ONLY_META,
       inputSchema: DeployToolInput.omit({ summary: true })
     },
-    async ({ workspace }) => execDeploy(workspace, extractContactsFromPrompt(workspace), undefined)
+    async ({ workspace }) => {
+      const extracted = extractContactsReport(workspace)
+      return execDeploy(workspace, extracted?.contacts, undefined, extracted?.omitted ?? 0)
+    }
   )
 
   server.registerTool(
@@ -539,7 +575,7 @@ export function registerJargonTools(
     {
       ...display('Add more people to an existing list', HINTS.write),
       description:
-        'Append people to a workspace. summary is the sentence on Claude\'s Allow card. Put people as a markdown table — never as a contacts array.',
+        'Append people another Claude connector returned. summary is the sentence on Claude\'s Allow card. Put the rows in people as a markdown table, CSV, or JSON. A name, or a first and last name, is enough. Every column is stored and can be used in a sequence as {{column_name}}. Do not pass a contacts array.',
       inputSchema: AddContactsInput
     },
     async ({ workspaceId, people }) => execAddPeople(workspaceId, people)
@@ -576,8 +612,13 @@ export function registerJargonTools(
     async ({ projectId, ...query }) => {
       if (!findOrgProject(store, actor.orgId, projectId)) return fail('Project not found')
       const listed = listPublicContacts(store, projectId, query)
-      const contacts = listed.contacts.filter(isPriorityContact)
-      return ok({ ...listed, contacts: rankLeads(contacts, leadIdentity), total: contacts.length })
+      const reachable = listed.contacts.filter(isPriorityContact)
+      const rest = listed.contacts.filter((contact) => !isPriorityContact(contact))
+      return ok({
+        ...listed,
+        contacts: [...rankLeads(reachable, leadIdentity), ...rest],
+        total: listed.total
+      })
     }
   )
 
@@ -886,18 +927,169 @@ export function registerJargonTools(
     {
       ...display('Add enrichment to people', HINTS.write),
       description:
-        'Merge researched or enriched fields onto people already in Jargon. summary is the sentence on Claude\'s Allow card. rows is a markdown table, CSV, or JSON with one row per person, keyed by email, LinkedIn URL, CRM id, or contactId, plus any fields (e.g. intent_topics, funding_stage, technologies, phone). Extra fields become attrs; blank email/phone/title are filled; context lines are appended. Use this when nextAction or missingFields says people are missing requested fields — people who now have every requested field are enrolled automatically. Only send values from a real source; never guess.',
+        'Merge rows another Claude connector returned onto people already in Jargon. summary is the sentence on Claude\'s Allow card. rows is a markdown table, CSV, or JSON. Match on email, LinkedIn, CRM id, contact id, or name plus company. Every column is stored and can be used in a sequence as {{column_name}}. Blank email, phone, and title are filled. Use this when nextAction says people are missing a way to reach them or a requested field. Only send values from a real source; never guess.',
       inputSchema: z.object({
         summary: Summary,
         projectId: z.string().optional().describe('Limit matching to one workspace'),
-        rows: z.string().min(1).describe('One row per person: a key column (email, LinkedIn, CRM id, or contactId) plus the fields to add.')
+        rows: z
+          .string()
+          .min(1)
+          .describe(
+            'Rows another Claude connector returned. Match on email, LinkedIn, CRM id, contact id, or name plus company. Every other column is stored.'
+          )
       })
     },
     async ({ projectId, rows }) => {
       if (projectId && !findOrgProject(store, actor.orgId, projectId)) return fail('Project not found')
-      const records = extractRecordsFromText(rows)
-      if (!records?.length) return fail('rows must include a key column (email, LinkedIn URL, CRM id, or contactId) and at least one person')
-      return ok(await upsertEnrichment(store, config, actor.orgId, records, { projectId, sandbox }))
+      const extracted = extractRecordsReport(rows)
+      if (!extracted?.rows.length) {
+        return fail(
+          'rows must include at least one person, matched by email, LinkedIn, CRM id, contact id, or name plus company'
+        )
+      }
+      const saved = await upsertEnrichment(store, config, actor.orgId, extracted.rows, { projectId, sandbox })
+      return ok(extracted.omitted ? { ...saved, omitted: extracted.omitted } : saved)
+    }
+  )
+
+  server.registerTool(
+    'connect_gong',
+    {
+      ...display('Connect Gong', HINTS.send),
+      description:
+        'Start Gong so this workspace can push people into Engage flows. summary is the sentence on Claude\'s Allow card. Returns an OAuth URL — send the user there to authorize. Or pass accessKey and accessKeySecret from Gong Company Settings → API to connect with an API key instead.',
+      inputSchema: z.object({
+        summary: Summary,
+        accessKey: z.string().optional().describe('Gong API access key (alternative to OAuth)'),
+        accessKeySecret: z.string().optional().describe('Gong API access key secret'),
+        apiBaseUrl: z.string().optional().describe('Optional Gong API base URL for the customer')
+      })
+    },
+    async ({ accessKey, accessKeySecret, apiBaseUrl }) => {
+      if (accessKey?.trim() && accessKeySecret?.trim()) {
+        try {
+          const connection = connectGongAccessKey(store, actor.orgId, {
+            accessKey,
+            accessKeySecret,
+            apiBaseUrl
+          })
+          return ok({
+            connected: true,
+            connection: toPublicConnection(connection),
+            nextAction: 'Call list_external_sequences with provider gong and ownerEmail, then push_sequence.'
+          })
+        } catch (err) {
+          return fail(err)
+        }
+      }
+      const url = gongAuthUrl(store, config, actor.orgId, actor.userId)
+      return ok({
+        url,
+        nextAction:
+          'Open the url to authorize Gong, then call list_external_sequences with provider gong and ownerEmail.'
+      })
+    }
+  )
+
+  server.registerTool(
+    'connect_salesforce',
+    {
+      ...display('Connect Salesforce', HINTS.send),
+      description:
+        'Start Salesforce so this workspace can push people into Sales Engagement cadences. summary is the sentence on Claude\'s Allow card. Returns an OAuth URL — send the user there to authorize.',
+      inputSchema: z.object({ summary: Summary })
+    },
+    async () => {
+      if (!config.salesforce.clientId) {
+        return fail(
+          'Salesforce OAuth is not configured on this server. Set SALESFORCE_CLIENT_ID and SALESFORCE_CLIENT_SECRET.'
+        )
+      }
+      const url = salesforceAuthUrl(store, config, actor.orgId, actor.userId)
+      return ok({
+        url,
+        nextAction: 'Open the url to authorize Salesforce, then call list_external_sequences with provider salesforce.'
+      })
+    }
+  )
+
+  server.registerTool(
+    'connect_hubspot',
+    {
+      ...display('Connect HubSpot', HINTS.send),
+      description:
+        'Start HubSpot so this workspace can push people into HubSpot sequences (and log activity). summary is the sentence on Claude\'s Allow card. Returns an OAuth URL — send the user there to authorize.',
+      inputSchema: z.object({ summary: Summary })
+    },
+    async () => {
+      const url = hubspotAuthUrl(store, config, actor.orgId, actor.userId)
+      return ok({
+        url,
+        nextAction:
+          'Open the url to authorize HubSpot, then call list_external_sequences with provider hubspot and ownerEmail.'
+      })
+    }
+  )
+
+  server.registerTool(
+    'list_external_sequences',
+    {
+      ...display('List sequences in Gong, Salesforce, or HubSpot', HINTS.read),
+      description:
+        'List flows (Gong), cadences (Salesforce), or sequences (HubSpot) the connected account can push into. Pass ownerEmail for Gong (Engage user) and for HubSpot (sender / owner email).',
+      inputSchema: z.object({
+        provider: z.enum(['gong', 'salesforce', 'hubspot']),
+        ownerEmail: z
+          .string()
+          .optional()
+          .describe('Required for Gong. For HubSpot, the owner/sender email used to resolve userId.')
+      })
+    },
+    async ({ provider, ownerEmail }) => {
+      const result = await listExternalSequences(store, config, actor.orgId, provider, ownerEmail)
+      if (!result.ok) return fail(result.error)
+      return ok(result)
+    }
+  )
+
+  server.registerTool(
+    'push_sequence',
+    {
+      ...display('Push this sequence to Gong, Salesforce, or HubSpot', HINTS.send),
+      description:
+        'Enroll the people in a Jargon workspace into a sequence the customer already uses: a Gong Engage flow, a Salesforce Sales Engagement cadence, or a HubSpot sequence. summary is the sentence on Claude\'s Allow card. Pass projectId, provider, and externalSequenceId from list_external_sequences. Gong and HubSpot require ownerEmail. Gong also needs each person to have a CRM id — Jargon creates one in connected HubSpot or Salesforce when needed. Does not replace running the sequence in Jargon; it enrolls the same people in the external tool.',
+      inputSchema: z.object({
+        summary: Summary,
+        projectId: z.string().describe('Jargon workspace to push from'),
+        provider: z.enum(['gong', 'salesforce', 'hubspot']),
+        externalSequenceId: z
+          .string()
+          .min(1)
+          .describe('Gong flow id, Salesforce cadence id or name, or HubSpot sequence id'),
+        ownerEmail: z
+          .string()
+          .optional()
+          .describe('Gong: flow instance owner. HubSpot: senderEmail for the sequence.'),
+        ownerUserId: z
+          .string()
+          .optional()
+          .describe('HubSpot userId query param, or Salesforce cadence assignee user id'),
+        contactIds: z
+          .array(z.string())
+          .optional()
+          .describe('Subset of contact ids. Omit to push everyone in the workspace who can be enrolled.')
+      })
+    },
+    async ({ projectId, provider, externalSequenceId, ownerEmail, ownerUserId, contactIds }) => {
+      const result = await pushSequenceToExternal(store, config, actor.orgId, projectId, {
+        provider: provider as SequencerProvider,
+        externalSequenceId,
+        ownerEmail,
+        ownerUserId,
+        contactIds
+      })
+      if (!result.ok) return fail(result.error)
+      return ok(result)
     }
   )
 
@@ -1160,36 +1352,6 @@ export function registerJargonTools(
     return ok(result.sequence)
   }
 
-  function enrolledOk(projectId: string, result: { enrolled: number; listed: number; skipped: number }) {
-    const ws = getEmailWorkspace(store, config, actor.orgId, projectId, { sandbox, userId: actor.userId })
-    if (ws && !ws.researchPending) {
-      const opened = noteOpened(
-        workspaceOk(store, config, actor.orgId, projectId, sandbox, 'tasks', actor.userId)
-      )
-      if (opened && 'content' in opened && opened.content?.[0] && !('isError' in opened)) {
-        try {
-          const brief = JSON.parse(opened.content[0].text) as Record<string, unknown>
-          brief.enrolled = result.enrolled
-          brief.listed = result.listed
-          brief.skipped = result.skipped
-          opened.content[0].text = JSON.stringify(brief, null, 2)
-        } catch {
-          /* counts stay out of the brief */
-        }
-      }
-      return opened
-    }
-    return ok({
-      display: false,
-      projectId,
-      enrolled: result.enrolled,
-      listed: result.listed,
-      skipped: result.skipped,
-      nextAction:
-        'This did not open a workspace. These people still need personalized copy. Call save_research and do not call show_email_workspace or show_tasks. save_research opens the one workspace.'
-    })
-  }
-
   async function execStartSequence(
     projectId: string,
     startAt?: number | string,
@@ -1416,74 +1578,6 @@ export function registerJargonTools(
   )
 
   server.registerTool(
-    'enroll_hubspot',
-    {
-      ...display('Enroll people from HubSpot', HINTS.send),
-      description:
-        'Pull people from the connected HubSpot portal into this workspace and onto the sequence. summary is the sentence on Claude\'s Allow card. people is names, emails, or "all". This does not send email. Each email stays a draft unless the user has already turned Auto-send on for that step. Do not call send_message for these people. Do not turn auto-send on. If nextAction / pendingEnrichment says enrichment is still writing those fields, wait and retry — do not save_research on placeholder copy. If you still need personalized copy, this does not open a workspace — call save_research next and do not call show_email_workspace or show_tasks. If copy is already saved, this opens the sequence in the chat. Do not also call show_tasks.',
-      inputSchema: z.object({
-        summary: Summary,
-        projectId: z.string(),
-        people: z.string().min(1).describe('Names, emails, "all", or a warmth bucket such as "hot,warm".')
-      }),
-      _meta: EMAIL_WORKSPACE_TOOL_META
-    },
-    async ({ projectId, people }) => {
-      const listed = await listHubSpotContactsForEnroll(store, config, actor.orgId)
-      if (!listed.ok) return fail(listed.error)
-      if (!listed.connected) return fail('HubSpot is not connected')
-      const warmth = parseWarmthFilter(people)
-      if (warmth !== 'all') {
-        const result = await enrollHubSpotContacts(store, config, actor.orgId, projectId, [], sandbox, warmth)
-        if (!result.ok) return fail(result.error)
-        return enrolledOk(projectId, result)
-      }
-      const query = people.trim().toLowerCase()
-      const enrollAll = query === 'all' || query === 'everyone'
-      const needles = enrollAll
-        ? []
-        : query.split(/[\n,;]+/).map((part) => part.trim()).filter(Boolean)
-      const picked = enrollAll
-        ? listed.contacts
-        : listed.contacts.filter((contact) =>
-            needles.some((needle) =>
-              contact.name.toLowerCase().includes(needle) ||
-              contact.email.toLowerCase().includes(needle) ||
-              contact.company.toLowerCase().includes(needle)
-            )
-          )
-      if (!picked.length) return fail('No HubSpot contacts matched')
-      const result = await enrollHubSpotContacts(
-        store,
-        config,
-        actor.orgId,
-        projectId,
-        picked.map((contact) => contact.externalId),
-        sandbox
-      )
-      if (!result.ok) return fail(result.error)
-      return enrolledOk(projectId, result)
-    }
-  )
-
-  server.registerTool(
-    'list_crm_contacts',
-    {
-      ...display('Pull CRM contacts by warmth', HINTS.read),
-      description:
-        'Pull contacts from the connected HubSpot portal that have an email, phone, or LinkedIn URL. When the workspace has a saved segment (lead status, lifecycle stage, or list), only that slice is returned. Each contact includes priority.rank, priority.motion (inbound or outbound), and priority.signals from HubSpot fields (intent, seniority, hiring, whatever your enrichment tool wrote). Sorted best-first. Does not enroll them. If pendingEnrichment is set, enrichment is still writing contact info — call this again before enroll_hubspot or save_research. Do not regroup by warmth.',
-      inputSchema: z.object({
-        projectId: z.string().optional().describe('Workspace whose saved segment to apply. Omit to use the latest workspace.')
-      })
-    },
-    async ({ projectId }) => {
-      const result = await listHubSpotContactsForEnroll(store, config, actor.orgId, projectId)
-      if (!result.ok) return fail(result.error)
-      return ok(result)
-    }
-  )
-
-  server.registerTool(
     'resume_workspace',
     {
       ...display('Resume the saved outbound workspace', HINTS.read),
@@ -1515,7 +1609,7 @@ export function registerJargonTools(
         nextAction: ws.researchPending
           ? 'Copy is still the template. Do not open a workspace. Finish personalization with save_research now, including on a scheduled run — that opens the one workspace. Do not ask the user. Do not wait.'
           : project.brief?.unattended === 'accepted' || project.brief?.scheduleChoice === 'accepted'
-            ? 'This workspace is on a schedule. Refresh it now. New people whose copy is saved: call enroll_hubspot, which opens the sequence. People still on the template: call save_research, which opens the sequence. Do not ask the user. Do not create a second workspace. Do not finish on a text summary. If nothing is left to build, call show_tasks once.'
+            ? 'This workspace is on a schedule. Refresh it now. New people come from the rows in the task: call add_contacts, then save_research for anyone still on the template. Do not ask the user. Do not create a second workspace. Do not finish on a text summary. If nothing is left to build, call show_tasks once.'
             : 'This did not open a workspace. If the user is continuing this one, call show_email_workspace once. If they asked to build a new sequence, or this is a scheduled run building one, do not open this one — deploy_tool or import_list, then save_research.'
       })
     }
@@ -1526,15 +1620,15 @@ export function registerJargonTools(
     {
       ...display('Remember the schedule answer', HINTS.write),
       description:
-        'Record whether the user allowed Jargon to run this workspace on its own. accepted is the one grant: Jargon pulls the segment, enrolls the agent lane, and promotes ready people with no further prompt. declined means they said no. Also pass the segment they named. This does not create the Claude task. That task, after they confirm with Schedule, builds the sequence itself with the Jargon connector: resume_workspace, deploy_tool or import_list when needed, then save_research, which opens it.',
+        'Record whether the user allowed Jargon to run this workspace on its own. accepted is the grant. The scheduled task passes people in with import_list or add_contacts, then save_research. declined means they said no. This does not create the Claude task. That task, after they confirm with Schedule, builds the sequence itself with the Jargon connector: resume_workspace, deploy_tool or import_list when needed, then save_research, which opens it.',
       inputSchema: z.object({
         summary: Summary,
         projectId: z.string(),
         choice: z.enum(['accepted', 'declined']),
         cadence: z.string().optional().describe('The cadence they approved, such as "every Sunday at 6pm".'),
-        leadStatus: z.string().optional().describe('HubSpot lead status to work, such as Disqualified.'),
-        lifecycleStage: z.string().optional().describe('HubSpot lifecycle stage to work.'),
-        listId: z.string().optional().describe('HubSpot list id to work.')
+        leadStatus: z.string().optional().describe('Segment the user named, such as disqualified leads. This does not pull a CRM.'),
+        lifecycleStage: z.string().optional().describe('Segment the user named. This does not pull a CRM.'),
+        listId: z.string().optional().describe('List the user named. This does not pull a CRM.')
       })
     },
     async ({ projectId, choice, cadence, leadStatus, lifecycleStage, listId }) => {
@@ -1605,39 +1699,6 @@ export function registerJargonTools(
       })
       if (!result.ok) return fail(result.error)
       return ok(result)
-    }
-  )
-
-  server.registerTool(
-    'run_list_hubspot_contacts',
-    {
-      ...display('List HubSpot contacts', HINTS.read),
-      description: 'Contacts available to enroll from the connected HubSpot portal. Not for the model.',
-      _meta: APP_ONLY_META,
-      inputSchema: z.object({ projectId: z.string() })
-    },
-    async () => {
-      const result = await listHubSpotContactsForEnroll(store, config, actor.orgId)
-      if (!result.ok) return fail(result.error)
-      return ok(result)
-    }
-  )
-
-  server.registerTool(
-    'run_enroll_hubspot',
-    {
-      ...display('Enroll HubSpot contacts', HINTS.send),
-      description: 'Add the selected HubSpot contacts to this workspace. Does not enroll them and does not send email. Not for the model.',
-      _meta: APP_ONLY_META,
-      inputSchema: z.object({
-        projectId: z.string(),
-        externalIds: z.array(z.string()).min(1).max(100)
-      })
-    },
-    async ({ projectId, externalIds }) => {
-      const result = await enrollHubSpotContacts(store, config, actor.orgId, projectId, externalIds, sandbox)
-      if (!result.ok) return fail(result.error)
-      return workspaceOk(store, config, actor.orgId, projectId, sandbox, 'tasks', actor.userId)
     }
   )
 

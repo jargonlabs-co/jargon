@@ -242,7 +242,7 @@ describe('a build opens one workspace', () => {
     for (const name of ['get_sequence', 'resume_workspace', 'deploy_tool', 'import_list']) {
       assert.equal(opens(name), false, name)
     }
-    for (const name of ['save_research', 'show_email_workspace', 'show_tasks', 'show_admin', 'start_sequence', 'enroll_hubspot']) {
+    for (const name of ['save_research', 'show_email_workspace', 'show_tasks', 'show_admin', 'start_sequence']) {
       assert.equal(opens(name), true, name)
     }
 
@@ -531,7 +531,7 @@ describe('a build opens one workspace', () => {
     const resumed = await tools.get('resume_workspace')!({})
     assert.equal(resumed.isError, undefined)
     const brief = JSON.parse(resumed.content[0].text)
-    assert.match(brief.nextAction, /enroll_hubspot/)
+    assert.match(brief.nextAction, /add_contacts/)
     assert.match(brief.nextAction, /save_research/)
     assert.equal(/Do not enroll, research/.test(brief.nextAction), false)
   })

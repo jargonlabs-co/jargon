@@ -14,30 +14,36 @@ export type EnrichmentResult = {
   enrolled: number
 }
 
-const MATCH_KEYS = new Set([
-  'contactId',
-  'contact_id',
-  'id',
-  'crmId',
-  'crm_id',
-  'hubspot_id',
-  'hubspotId',
-  'externalId',
-  'external_id'
-])
-
 const FILL_IF_EMPTY: Array<[keyof Contact, string[]]> = [
-  ['email', ['email', 'emailAddress', 'email_address', 'workEmail', 'work_email']],
-  ['phone', ['phone', 'phoneNumber', 'phone_number', 'mobile', 'directDial', 'direct_dial']],
-  ['title', ['title', 'jobTitle', 'job_title']],
+  ['email', ['email', 'email_address', 'work_email', 'primary_email', 'business_email']],
+  ['phone', ['phone', 'phone_number', 'mobile', 'mobile_phone', 'direct_dial', 'direct_phone']],
+  ['title', ['title', 'job_title', 'role', 'current_title']],
   ['city', ['city', 'location']],
-  ['companyDomain', ['companyDomain', 'company_domain', 'domain', 'website']],
-  ['companyIndustry', ['companyIndustry', 'industry', 'company_industry']],
-  ['companySize', ['companySize', 'company_size', 'employees', 'employee_count', 'headcount']],
-  ['companyRevenue', ['companyRevenue', 'company_revenue', 'revenue', 'annual_revenue']]
+  ['companyDomain', ['company_domain', 'domain', 'website']],
+  ['companyIndustry', ['company_industry', 'industry']],
+  ['companySize', ['company_size', 'employees', 'employee_count', 'headcount']],
+  ['companyRevenue', ['company_revenue', 'revenue', 'annual_revenue']]
 ]
 
-const FILLED_KEYS = new Set(FILL_IF_EMPTY.flatMap(([, keys]) => keys))
+function foldKey(key: string): string {
+  return key
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
+}
+
+function foldRow(row: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(row)) {
+    const folded = foldKey(key)
+    if (!folded || folded in out) continue
+    out[folded] = value
+  }
+  return out
+}
 
 function text(value: unknown): string | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value)
@@ -48,30 +54,49 @@ function text(value: unknown): string | undefined {
 
 function first(row: Record<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {
-    const value = text(row[key])
+    const value = text(row[foldKey(key)])
     if (value) return value
   }
   return undefined
 }
 
 function findContact(pool: Contact[], row: Record<string, unknown>): Contact | undefined {
-  const id = first(row, ['contactId', 'contact_id', 'id'])
+  const fields = foldRow(row)
+  const id = first(fields, ['contact_id', 'id'])
   if (id) {
     const byId = pool.find((c) => c.id === id)
     if (byId) return byId
   }
-  const crmId = first(row, ['crmId', 'crm_id', 'hubspot_id', 'hubspotId', 'externalId', 'external_id'])
+  const crmId = first(fields, ['crm_id', 'hubspot_id', 'external_id'])
   if (crmId) {
     const byCrm = pool.find((c) => c.externalId === crmId)
     if (byCrm) return byCrm
   }
-  const email = first(row, ['email', 'emailAddress', 'email_address', 'workEmail', 'work_email'])?.toLowerCase()
+  const email = first(fields, ['email', 'email_address', 'work_email', 'primary_email', 'business_email'])?.toLowerCase()
   if (email) {
     const byEmail = pool.find((c) => c.email.trim().toLowerCase() === email)
     if (byEmail) return byEmail
   }
-  const linkedin = normalizeLinkedInUrl(first(row, ['linkedinUrl', 'linkedin_url', 'linkedin', 'profileUrl', 'profile_url']))
-  if (linkedin) return pool.find((c) => c.linkedinUrl && normalizeLinkedInUrl(c.linkedinUrl) === linkedin)
+  const linkedin = normalizeLinkedInUrl(
+    first(fields, ['linkedin_url', 'linkedin', 'profile_url', 'linkedin_profile_url'])
+  )
+  if (linkedin) {
+    const byLinkedin = pool.find((c) => c.linkedinUrl && normalizeLinkedInUrl(c.linkedinUrl) === linkedin)
+    if (byLinkedin) return byLinkedin
+  }
+  const name =
+    first(fields, ['name', 'full_name', 'contact_name']) ||
+    [first(fields, ['first_name', 'given_name']), first(fields, ['last_name', 'surname', 'family_name'])]
+      .filter(Boolean)
+      .join(' ')
+  const company = first(fields, ['company', 'company_name', 'account', 'account_name', 'organization', 'employer'])
+  if (name && company) {
+    return pool.find(
+      (c) =>
+        c.name.trim().toLowerCase() === name.toLowerCase() &&
+        c.company.trim().toLowerCase() === company.toLowerCase()
+    )
+  }
   return undefined
 }
 
@@ -81,7 +106,7 @@ function rowKey(row: Record<string, unknown>): string {
 
 /**
  * Merge enrichment rows into existing contacts, matched by contact id, CRM id, email, or LinkedIn URL.
- * Extra columns land in `attrs` (overwriting), identity fields only fill blanks, and `context` lines
+ * Every source column lands in `attrs`. Identity fields only fill blanks, and `context` lines
  * are appended. People who now have every requested field are enrolled if the sequence is running.
  */
 export async function upsertEnrichment(
@@ -100,14 +125,15 @@ export async function upsertEnrichment(
   let matched = 0
   let updated = 0
 
-  rows.forEach((row, index) => {
+  rows.forEach((raw, index) => {
+    const row = foldRow(raw)
     const target = findContact(pool, row)
     if (!target) {
       unmatched.push({ row: index, key: rowKey(row) })
       return
     }
     matched += 1
-    const attrs = extraAttrs(row, [...MATCH_KEYS, ...FILLED_KEYS])
+    const attrs = extraAttrs(row, [], { keepIdentity: true })
     const context = Array.isArray(row.context)
       ? row.context.map(text).filter((line): line is string => Boolean(line))
       : text(row.context)
@@ -124,7 +150,9 @@ export async function upsertEnrichment(
           changed = true
         }
       }
-      const linkedin = normalizeLinkedInUrl(first(row, ['linkedinUrl', 'linkedin_url', 'linkedin']))
+      const linkedin = normalizeLinkedInUrl(
+        first(foldRow(row), ['linkedin_url', 'linkedin', 'profile_url', 'linkedin_profile_url'])
+      )
       if (linkedin && !c.linkedinUrl) {
         c.linkedinUrl = linkedin
         changed = true

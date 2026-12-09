@@ -41,7 +41,7 @@ export function parseRequestedFields(prompt: string): string[] {
       if (key && !ALWAYS_PRESENT.has(key)) found.add(key)
     }
   }
-  return [...found].slice(0, 12)
+  return [...found].slice(0, 200)
 }
 
 export function missingRequestedFields(contact: FieldSource, fields: string[] | undefined): string[] {

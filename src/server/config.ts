@@ -35,6 +35,18 @@ export interface ServerConfig {
     clientSecret: string
     scopes: string
   }
+  gong: {
+    clientId: string
+    clientSecret: string
+    scopes: string
+  }
+  salesforce: {
+    clientId: string
+    clientSecret: string
+    /** login.salesforce.com or test.salesforce.com */
+    loginUrl: string
+    scopes: string
+  }
   /** Public place hours. Used when a play asks for a Google Business Profile. */
   places: {
     apiKey: string
@@ -251,7 +263,22 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
       clientSecret: process.env.HUBSPOT_CLIENT_SECRET ?? '',
       scopes:
         process.env.HUBSPOT_SCOPES ??
-        'oauth crm.objects.contacts.read crm.objects.contacts.write crm.objects.companies.read crm.objects.deals.read crm.objects.calls.read crm.objects.notes.read crm.objects.notes.write crm.objects.calls.write crm.objects.emails.write crm.objects.meetings.write crm.lists.read'
+        'oauth crm.objects.contacts.read crm.objects.contacts.write crm.objects.companies.read crm.objects.deals.read crm.objects.calls.read crm.objects.notes.read crm.objects.notes.write crm.objects.calls.write crm.objects.emails.write crm.objects.meetings.write crm.lists.read automation.sequences.read automation.sequences.enrollments.write'
+    },
+    gong: {
+      clientId: (process.env.GONG_CLIENT_ID ?? '').trim(),
+      clientSecret: (process.env.GONG_CLIENT_SECRET ?? '').trim(),
+      scopes:
+        (process.env.GONG_SCOPES ?? '').trim() ||
+        'api:flows:read api:flows:write api:users:read'
+    },
+    salesforce: {
+      clientId: (process.env.SALESFORCE_CLIENT_ID ?? '').trim(),
+      clientSecret: (process.env.SALESFORCE_CLIENT_SECRET ?? '').trim(),
+      loginUrl: (process.env.SALESFORCE_LOGIN_URL ?? 'https://login.salesforce.com').trim().replace(/\/$/, ''),
+      scopes:
+        (process.env.SALESFORCE_SCOPES ?? '').trim() ||
+        'api refresh_token offline_access'
     },
     places: {
       apiKey: (process.env.GOOGLE_PLACES_API_KEY ?? '').trim()

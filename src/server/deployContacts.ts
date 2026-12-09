@@ -16,15 +16,38 @@ export type DeployContactInput = {
   context?: string[]
   companyDomain?: string
   companyIndustry?: string
+  companySize?: string
+  companyRevenue?: string
   attrs?: Record<string, unknown>
 }
 
 export const MAX_CONTACTS = 100
 
 function asTrimmed(value: unknown): string | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
   return trimmed ? trimmed : undefined
+}
+
+function foldKey(key: string): string {
+  return key
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
+}
+
+function folded(record: Record<string, unknown>): Map<string, unknown> {
+  const map = new Map<string, unknown>()
+  for (const [key, value] of Object.entries(record)) {
+    const foldedKey = foldKey(key)
+    if (!foldedKey || map.has(foldedKey)) continue
+    map.set(foldedKey, value)
+  }
+  return map
 }
 
 function asStringList(value: unknown): string[] | undefined {
@@ -37,35 +60,47 @@ function asStringList(value: unknown): string[] | undefined {
   return items.length ? items : undefined
 }
 
-function pick(record: Record<string, unknown>, keys: string[]): string | undefined {
+function pick(fields: Map<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {
-    const value = asTrimmed(record[key])
+    const value = asTrimmed(fields.get(foldKey(key)))
     if (value) return value
   }
   return undefined
 }
 
+function personName(fields: Map<string, unknown>): string | undefined {
+  const direct = pick(fields, ['name', 'full_name', 'contact_name'])
+  if (direct) return direct
+  const first = pick(fields, ['first_name', 'given_name'])
+  const last = pick(fields, ['last_name', 'surname', 'family_name'])
+  const joined = [first, last].filter(Boolean).join(' ')
+  return joined || undefined
+}
+
 function normalizeContactRow(
   record: Record<string, unknown>
 ): DeployContactInput | { error: string } {
-  const name = pick(record, ['name', 'fullName', 'full_name'])
+  const fields = folded(record)
+  const name = personName(fields)
   if (!name) return { error: 'name is required' }
   return {
     name,
-    company: pick(record, ['company', 'account', 'accountName', 'account_name', 'organization']),
-    title: pick(record, ['title', 'jobTitle', 'job_title', 'role']),
-    email: pick(record, ['email', 'emailAddress', 'email_address', 'workEmail']),
-    phone: pick(record, ['phone', 'phoneNumber', 'phone_number', 'mobile', 'directDial']),
-    city: pick(record, ['city', 'location']),
+    company: pick(fields, ['company', 'account', 'account_name', 'organization', 'company_name', 'employer']),
+    title: pick(fields, ['title', 'job_title', 'role', 'current_title']),
+    email: pick(fields, ['email', 'email_address', 'work_email', 'primary_email', 'business_email']),
+    phone: pick(fields, ['phone', 'phone_number', 'mobile', 'mobile_phone', 'direct_dial', 'direct_phone']),
+    city: pick(fields, ['city', 'location']),
     linkedinUrl: normalizeLinkedInUrl(
-      pick(record, ['linkedinUrl', 'linkedin_url', 'linkedin', 'profileUrl', 'profile_url'])
+      pick(fields, ['linkedin_url', 'linkedin', 'profile_url', 'linkedin_profile_url'])
     ),
-    accountName: pick(record, ['accountName', 'account_name', 'company']),
-    notes: pick(record, ['notes', 'note', 'reason', 'signal']),
-    context: asStringList(record.context),
-    companyDomain: pick(record, ['companyDomain', 'company_domain', 'domain']),
-    companyIndustry: pick(record, ['companyIndustry', 'company_industry', 'industry']),
-    attrs: extraAttrs(record)
+    accountName: pick(fields, ['account_name', 'company']),
+    notes: pick(fields, ['notes', 'note', 'reason', 'signal']),
+    context: asStringList(fields.get('context')),
+    companyDomain: pick(fields, ['company_domain', 'domain', 'website']),
+    companyIndustry: pick(fields, ['company_industry', 'industry']),
+    companySize: pick(fields, ['company_size', 'employees', 'employee_count', 'headcount', 'number_of_employees']),
+    companyRevenue: pick(fields, ['company_revenue', 'revenue', 'annual_revenue', 'arr']),
+    attrs: extraAttrs(record, [], { keepIdentity: true })
   }
 }
 
@@ -154,18 +189,26 @@ function isTableDivider(line: string): boolean {
   return /^\s*\|?\s*:?-{2,}/.test(line)
 }
 
+const EMAIL_HEADERS = new Set(['email', 'email_address', 'work_email', 'primary_email', 'business_email'])
+const LINKEDIN_HEADERS = new Set([
+  'linkedin',
+  'linkedin_url',
+  'profile_url',
+  'linkedin_profile_url',
+  'linkedinurl'
+])
+
 function headerField(cell: string): string | null {
   const t = cell.toLowerCase().replace(/\s+/g, ' ').trim()
   if (!t) return null
-  if (/^(contact|name|person|full name)$/.test(t)) return 'name'
-  if (/company|account/.test(t)) return 'company'
-  if (/title|role|job/.test(t)) return 'title'
-  if (/email/.test(t)) return 'email'
-  if (/phone|mobile|dial/.test(t)) return 'phone'
-  if (/linkedin|profile/.test(t)) return 'linkedinUrl'
-  if (/notes|signal/.test(t)) return 'notes'
-  if (/city|location/.test(t)) return 'city'
-  return t.replace(/\s+/g, '_')
+  if (t === 'contact' || t === 'person') return 'name'
+  return t.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+}
+
+function cellForField(field: string, raw: string): string | undefined {
+  if (EMAIL_HEADERS.has(field)) return cellEmail(raw) ?? asTrimmed(raw)
+  if (LINKEDIN_HEADERS.has(field)) return cellUrl(raw) ?? asTrimmed(raw)
+  return asTrimmed(raw)
 }
 
 function cellUrl(cell: string): string | undefined {
@@ -186,12 +229,30 @@ function namedRows(records: Record<string, unknown>[] | undefined): DeployContac
     const parsed = normalizeContactRow(record)
     if (!('error' in parsed)) rows.push(parsed)
   }
-  return rows.length ? rows.slice(0, MAX_CONTACTS) : undefined
+  return rows.length ? rows : undefined
+}
+
+function capList<T>(rows: T[]): { rows: T[]; omitted: number } {
+  if (rows.length <= MAX_CONTACTS) return { rows, omitted: 0 }
+  return { rows: rows.slice(0, MAX_CONTACTS), omitted: rows.length - MAX_CONTACTS }
 }
 
 function isKeyHeader(headers: Array<string | null>, requireName: boolean): boolean {
-  if (requireName) return headers.includes('name')
-  return headers.some((h) => h === 'name' || h === 'email' || h === 'linkedinUrl' || h === 'contact_id' || h === 'crm_id' || h === 'hubspot_id')
+  const hasName = headers.includes('name') || headers.includes('first_name') || headers.includes('last_name')
+  if (requireName) return hasName
+  return (
+    hasName ||
+    headers.some(
+      (h) =>
+        h != null &&
+        (EMAIL_HEADERS.has(h) ||
+          LINKEDIN_HEADERS.has(h) ||
+          h === 'contact_id' ||
+          h === 'crm_id' ||
+          h === 'hubspot_id' ||
+          h === 'id')
+    )
+  )
 }
 
 function extractMarkdownTableRecords(prompt: string, requireName = true): Record<string, unknown>[] | undefined {
@@ -210,14 +271,11 @@ function extractMarkdownTableRecords(prompt: string, requireName = true): Record
       const record: Record<string, unknown> = {}
       headers.forEach((field, idx) => {
         if (!field) return
-        const raw = cells[idx] ?? ''
-        if (field === 'linkedinUrl') record.linkedinUrl = cellUrl(raw) ?? asTrimmed(raw)
-        else if (field === 'email') record.email = cellEmail(raw)
-        else record[field] = asTrimmed(raw)
+        record[field] = cellForField(field, cells[idx] ?? '')
       })
       rows.push(record)
     }
-    if (rows.length) return rows.slice(0, MAX_CONTACTS)
+    if (rows.length) return rows
   }
   return undefined
 }
@@ -266,40 +324,65 @@ function extractCsvRecords(prompt: string, requireName = true): Record<string, u
       const record: Record<string, unknown> = {}
       headers.forEach((field, idx) => {
         if (!field) return
-        const raw = cells[idx] ?? ''
-        if (field === 'linkedinUrl') record.linkedinUrl = cellUrl(raw) ?? asTrimmed(raw)
-        else if (field === 'email') record.email = cellEmail(raw) ?? asTrimmed(raw)
-        else record[field] = asTrimmed(raw)
+        record[field] = cellForField(field, cells[idx] ?? '')
       })
       rows.push(record)
     }
-    if (rows.length) return rows.slice(0, MAX_CONTACTS)
+    if (rows.length) return rows
   }
   return undefined
 }
 
-/** Claude connectors often cache tool schemas — only `prompt` is sendable. Pull people out of that text. */
-export function extractContactsFromPrompt(prompt: string): DeployContactInput[] | undefined {
-  for (const value of jsonArraysIn(prompt)) {
-    const parsed = parseDeployContacts(value)
-    if (parsed.ok && parsed.contacts?.length) return parsed.contacts
-  }
-  return namedRows(extractMarkdownTableRecords(prompt)) ?? namedRows(extractCsvRecords(prompt))
-}
+export type ContactExtract = { contacts: DeployContactInput[]; omitted: number }
+export type RecordExtract = { rows: Record<string, unknown>[]; omitted: number }
 
-/** Rows keyed by email, LinkedIn URL, or CRM id (no name required), from JSON, a markdown table, or CSV. */
-export function extractRecordsFromText(text: string): Record<string, unknown>[] | undefined {
-  for (const value of jsonArraysIn(text)) {
-    const rows = (value as unknown[]).filter(
+/** Claude connectors often cache tool schemas — only `prompt` is sendable. Pull people out of that text. */
+export function extractContactsReport(prompt: string): ContactExtract | undefined {
+  for (const value of jsonArraysIn(prompt)) {
+    if (!Array.isArray(value)) continue
+    const records = value.filter(
       (row): row is Record<string, unknown> => !!row && typeof row === 'object' && !Array.isArray(row)
     )
-    if (rows.length) return rows.slice(0, MAX_CONTACTS)
+    const named = namedRows(records)
+    if (named?.length) {
+      const capped = capList(named)
+      return { contacts: capped.rows, omitted: capped.omitted }
+    }
   }
-  return extractMarkdownTableRecords(text, false) ?? extractCsvRecords(text, false)
+  const named = namedRows(extractMarkdownTableRecords(prompt)) ?? namedRows(extractCsvRecords(prompt))
+  if (!named?.length) return undefined
+  const capped = capList(named)
+  return { contacts: capped.rows, omitted: capped.omitted }
+}
+
+export function extractContactsFromPrompt(prompt: string): DeployContactInput[] | undefined {
+  return extractContactsReport(prompt)?.contacts
+}
+
+/** Rows keyed by email, LinkedIn URL, CRM id, or name (no single column required), from JSON, a markdown table, or CSV. */
+export function extractRecordsReport(text: string): RecordExtract | undefined {
+  for (const value of jsonArraysIn(text)) {
+    if (!Array.isArray(value)) continue
+    const rows = value.filter(
+      (row): row is Record<string, unknown> => !!row && typeof row === 'object' && !Array.isArray(row)
+    )
+    if (rows.length) {
+      const capped = capList(rows)
+      return { rows: capped.rows, omitted: capped.omitted }
+    }
+  }
+  const rows = extractMarkdownTableRecords(text, false) ?? extractCsvRecords(text, false)
+  if (!rows?.length) return undefined
+  const capped = capList(rows)
+  return { rows: capped.rows, omitted: capped.omitted }
+}
+
+export function extractRecordsFromText(text: string): Record<string, unknown>[] | undefined {
+  return extractRecordsReport(text)?.rows
 }
 
 export const PROMPT_CONTACTS_HINT =
-  'Include the people in prompt as JSON, e.g. [{"name":"Ada Lopez","company":"Acme","title":"VP RevOps","email":"ada@acme.com","phone":"+1…","linkedinUrl":"https://linkedin.com/in/…"}]. That list becomes the queue — HubSpot/Railway are not used.'
+  'Include the people in prompt as JSON or a table. A name, or a first and last name, is enough, and every other column is kept. Any column can be used in a sequence as {{column_name}}. Example: [{"first_name":"Ada","last_name":"Lopez","company":"Acme","email":"ada@acme.com"}].'
 
 export function toManualContacts(
   orgId: string,
@@ -327,6 +410,8 @@ export function toManualContacts(
       linkedinUrl: normalizeLinkedInUrl(p.linkedinUrl),
       companyDomain: p.companyDomain,
       companyIndustry: p.companyIndustry,
+      companySize: p.companySize,
+      companyRevenue: p.companyRevenue,
       context: p.context,
       attrs: p.attrs && Object.keys(p.attrs).length ? p.attrs : {},
       channelsDone: [],

@@ -81,6 +81,17 @@ import {
   hubspotAccessToken
 } from './providers/hubspot'
 import {
+  connectGongAccessKey,
+  exchangeGongCode,
+  finishGongOAuthHtml,
+  gongAuthUrl
+} from './providers/gong'
+import {
+  exchangeSalesforceCode,
+  finishSalesforceOAuthHtml,
+  salesforceAuthUrl
+} from './providers/salesforce'
+import {
   DEFAULT_PROSPECTS_TABLE,
   fetchPostgresProspects,
   postgresAccountLabel,
@@ -105,7 +116,7 @@ import { parseDeploySpec } from '../shared/workspaceSpec'
 import { createV1Router } from './v1'
 import { mountMcp } from './mcpHttp'
 import { claudeConnectorStatus } from './mcpOauth'
-import { parseDeployContacts } from './deployContacts'
+import { extractContactsFromPrompt, parseDeployContacts } from './deployContacts'
 import {
   addPublicNote,
   applyDisposition,
@@ -572,6 +583,8 @@ export async function createApi(store: DataStore, config: ServerConfig = loadCon
           (c.provider === 'hubspot' ||
             c.provider === 'postgres' ||
             c.provider === 'railway' ||
+            c.provider === 'gong' ||
+            c.provider === 'salesforce' ||
             isMailboxProvider(c.provider))
       )
       .map(toPublicConnection)
@@ -871,13 +884,117 @@ export async function createApi(store: DataStore, config: ServerConfig = loadCon
       })
       return
     }
+    if (provider === 'gong') {
+      const { org, user } = req.auth!
+      res.json({ url: gongAuthUrl(store, config, org.id, user.id) })
+      return
+    }
+    if (provider === 'salesforce') {
+      if (!config.salesforce.clientId) {
+        res.status(400).json({
+          error:
+            'Salesforce OAuth is not configured. Set SALESFORCE_CLIENT_ID and SALESFORCE_CLIENT_SECRET on the API.'
+        })
+        return
+      }
+      const { org, user } = req.auth!
+      res.json({ url: salesforceAuthUrl(store, config, org.id, user.id) })
+      return
+    }
     if (provider !== 'hubspot') {
-      res.status(400).json({ error: 'Unknown data source. Connect HubSpot or Railway, or bring a list via Claude.' })
+      res.status(400).json({
+        error:
+          'Unknown data source. Connect HubSpot, Railway, Gong, or Salesforce, or bring a list via Claude.'
+      })
       return
     }
     const { org, user } = req.auth!
     const url = hubspotAuthUrl(store, config, org.id, user.id)
     res.json({ url })
+  })
+
+  app.post('/connections/gong/credentials', auth, (req, res) => {
+    const body = (req.body ?? {}) as {
+      accessKey?: string
+      accessKeySecret?: string
+      apiBaseUrl?: string
+      accountLabel?: string
+    }
+    try {
+      const connection = connectGongAccessKey(store, req.auth!.org.id, {
+        accessKey: body.accessKey ?? '',
+        accessKeySecret: body.accessKeySecret ?? '',
+        apiBaseUrl: body.apiBaseUrl,
+        accountLabel: body.accountLabel
+      })
+      res.json({ connection: toPublicConnection(connection) })
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Gong credentials rejected' })
+    }
+  })
+
+  app.get('/oauth/gong/callback', async (req, res) => {
+    try {
+      const { code, state } = req.query as { code?: string; state?: string }
+      if (!code || !state) {
+        res.status(400).send(finishGongOAuthHtml(config, false, 'Missing code/state'))
+        return
+      }
+      const oauth = consumeOAuthState(store, state)
+      if (!oauth) {
+        res.status(400).send(finishGongOAuthHtml(config, false, 'Invalid or expired state'))
+        return
+      }
+      const tokens = await exchangeGongCode(config, code)
+      upsertConnection(store, {
+        orgId: oauth.orgId,
+        provider: 'gong',
+        status: 'connected',
+        accountLabel: tokens.accountLabel,
+        secrets: tokens,
+        meta: { mode: code === 'demo' || !config.gong.clientId ? 'demo' : 'live', auth: 'oauth' }
+      })
+      res.send(finishGongOAuthHtml(config, true, 'Gong is connected. You can push sequences into Engage flows.'))
+    } catch (err) {
+      res
+        .status(500)
+        .send(finishGongOAuthHtml(config, false, err instanceof Error ? err.message : 'Error'))
+    }
+  })
+
+  app.get('/oauth/salesforce/callback', async (req, res) => {
+    try {
+      const { code, state } = req.query as { code?: string; state?: string }
+      if (!code || !state) {
+        res.status(400).send(finishSalesforceOAuthHtml(config, false, 'Missing code/state'))
+        return
+      }
+      const oauth = consumeOAuthState(store, state)
+      if (!oauth) {
+        res.status(400).send(finishSalesforceOAuthHtml(config, false, 'Invalid or expired state'))
+        return
+      }
+      const tokens = await exchangeSalesforceCode(config, code)
+      upsertConnection(store, {
+        orgId: oauth.orgId,
+        provider: 'salesforce',
+        status: 'connected',
+        accountLabel: tokens.accountLabel,
+        secrets: tokens,
+        meta: { mode: code === 'demo' || !config.salesforce.clientId ? 'demo' : 'live' }
+      })
+      res.send(
+        finishSalesforceOAuthHtml(
+          config,
+          true,
+          'Salesforce is connected. You can push sequences into Sales Engagement cadences.'
+        )
+      )
+    } catch (err) {
+      res
+        .status(500)
+        .send(finishSalesforceOAuthHtml(config, false, err instanceof Error ? err.message : 'Error'))
+    }
   })
 
   app.get('/oauth/hubspot/callback', async (req, res) => {
@@ -1250,6 +1367,7 @@ export async function createApi(store: DataStore, config: ServerConfig = loadCon
       res.status(400).json({ error: parsed.error })
       return
     }
+    const contacts = parsed.contacts?.length ? parsed.contacts : extractContactsFromPrompt(prompt.trim())
     const parsedSpec = parseDeploySpec((req.body as { spec?: unknown }).spec)
     if (!parsedSpec.ok) {
       res.status(400).json({ error: parsedSpec.error })
@@ -1271,7 +1389,7 @@ export async function createApi(store: DataStore, config: ServerConfig = loadCon
         kind: kind ?? inferred.kind,
         answers: { ...inferred.answers, ...(answers ?? {}) },
         spec: inferred.spec,
-        contacts: parsed.contacts,
+        contacts,
         billing
       })
       const projectId = created.projectId

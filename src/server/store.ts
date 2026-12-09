@@ -42,7 +42,8 @@ const EMPTY: Database = {
   mcpAuthCodes: [],
   mcpAccessTokens: [],
   suppressions: [],
-  hubspotOutbox: []
+  hubspotOutbox: [],
+  sequencerEnrollOutbox: []
 }
 
 function migrateDb(raw: Partial<Database>): Database {
@@ -62,6 +63,7 @@ function migrateDb(raw: Partial<Database>): Database {
   if (!db.mcpAccessTokens) db.mcpAccessTokens = []
   if (!db.suppressions) db.suppressions = []
   if (!db.hubspotOutbox) db.hubspotOutbox = []
+  if (!db.sequencerEnrollOutbox) db.sequencerEnrollOutbox = []
   const legacy = db as Database & { shareLinks?: unknown; previewComments?: unknown }
   delete legacy.shareLinks
   delete legacy.previewComments

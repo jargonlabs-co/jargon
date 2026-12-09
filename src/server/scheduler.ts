@@ -10,6 +10,7 @@ import { isProduction } from './env'
 import type { DataStore } from './store'
 import { log, reportError } from './observability'
 import { flushHubSpotOutbox } from './hubspotWriteback'
+import { flushSequencerEnrollOutbox } from './sequencerPush'
 import { runDueUnattendedAgents } from './unattended'
 
 const BOUNCE_POLL_MS = 10 * 60 * 1000
@@ -137,6 +138,18 @@ export function startOutboundScheduler(
           await flushHubSpotOutbox(store, config)
         } catch (err) {
           reportError(err, { source: 'hubspot-writeback' })
+        }
+      }
+      if (store.db.sequencerEnrollOutbox.length) {
+        try {
+          const flushed = await flushSequencerEnrollOutbox(store, config)
+          if (flushed.enrolled || flushed.failed.length) {
+            console.log(
+              `[jargon] Sequencer enroll: ${flushed.enrolled} enrolled, ${flushed.failed.length} failed`
+            )
+          }
+        } catch (err) {
+          reportError(err, { source: 'sequencer-enroll' })
         }
       }
     } catch (err) {

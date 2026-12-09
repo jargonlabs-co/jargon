@@ -68,13 +68,25 @@ const IDENTITY_KEYS = new Set([
   'source'
 ])
 
-const MAX_ATTR_KEYS = 40
-const MAX_ATTR_CHARS = 500
+const MAX_ATTR_CHARS = 100_000
+const MAX_LIST_ITEMS = 200
 
 export function sanitizeFieldKey(raw: string): string | null {
   const key = raw.trim().replace(/[^a-zA-Z0-9_]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '')
-  if (!key || key.length > 64) return null
-  if (/^[0-9]/.test(key)) return `f_${key}`
+  if (!key || key.length > 180) return null
+  return key
+}
+
+/** Stable token for a column another system already returned. */
+export function sourceFieldKey(raw: string): string | null {
+  const key = raw
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
+  if (!key || key.length > 180) return null
   return key
 }
 
@@ -104,17 +116,25 @@ export function coerceAttrValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     const parts = value
       .map((item) => {
-        if (typeof item === 'string' && item.trim()) return item.trim()
-        if (item && typeof item === 'object') {
-          const rec = item as Record<string, unknown>
-          const title = rec.title ?? rec.name ?? rec.snippet ?? rec.value
-          return typeof title === 'string' ? title.trim() : ''
+        if (typeof item === 'string') {
+          const trimmed = item.trim()
+          return trimmed ? trimmed.slice(0, MAX_ATTR_CHARS) : undefined
         }
-        if (typeof item === 'number' && Number.isFinite(item)) return String(item)
-        return ''
+        if (typeof item === 'number' && Number.isFinite(item)) return item
+        if (typeof item === 'boolean') return item
+        if (item && typeof item === 'object') {
+          try {
+            const json = JSON.stringify(item)
+            if (!json || json === '{}' || json === '[]') return undefined
+            return json.length <= MAX_ATTR_CHARS ? item : json.slice(0, MAX_ATTR_CHARS)
+          } catch {
+            return undefined
+          }
+        }
+        return undefined
       })
-      .filter(Boolean)
-      .slice(0, 12)
+      .filter((item) => item !== undefined && item !== '')
+      .slice(0, MAX_LIST_ITEMS)
     return parts.length ? parts : undefined
   }
   if (typeof value === 'object') {
@@ -129,28 +149,35 @@ export function coerceAttrValue(value: unknown): unknown {
 
 export function extraAttrs(
   record: Record<string, unknown>,
-  extraSkip: Iterable<string> = []
+  extraSkip: Iterable<string> = [],
+  opts?: { keepIdentity?: boolean }
 ): Attrs {
-  const skip = new Set([...IDENTITY_KEYS, ...extraSkip])
+  const skip = new Set<string>(opts?.keepIdentity ? [...extraSkip] : [...IDENTITY_KEYS, ...extraSkip])
   const attrs: Attrs = {}
   if (record.attrs && typeof record.attrs === 'object' && !Array.isArray(record.attrs)) {
-    Object.assign(attrs, extraAttrs(record.attrs as Record<string, unknown>, skip))
+    Object.assign(attrs, extraAttrs(record.attrs as Record<string, unknown>, skip, opts))
   }
   for (const [rawKey, raw] of Object.entries(record)) {
-    if (rawKey === 'attrs' || skip.has(rawKey)) continue
-    const key = sanitizeFieldKey(rawKey)
-    if (!key || skip.has(key) || key in attrs) continue
+    if (rawKey === 'attrs') continue
+    const key = opts?.keepIdentity ? sourceFieldKey(rawKey) : sanitizeFieldKey(rawKey)
+    if (!key || skip.has(rawKey) || skip.has(key) || key in attrs) continue
     const value = coerceAttrValue(raw)
     if (value === undefined) continue
     attrs[key] = value
-    if (Object.keys(attrs).length >= MAX_ATTR_KEYS) break
   }
   return attrs
 }
 
 export function attrString(value: unknown): string {
   if (value == null) return ''
-  if (Array.isArray(value)) return value.map((item) => String(item)).join(' · ')
+  if (Array.isArray(value)) return value.map((item) => attrString(item)).filter(Boolean).join(' · ')
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return ''
+    }
+  }
   return String(value)
 }
 
@@ -195,7 +222,7 @@ export function interpolationVars(contact: {
   for (const [key, value] of Object.entries(contact.attrs ?? {})) {
     const text = attrString(value)
     if (!text) continue
-    vars[key] = text
+    if (!vars[key]) vars[key] = text
     vars[`attrs.${key}`] = text
   }
   for (const [canonical, value] of Object.entries(canonicalSignals(contact.attrs))) {
@@ -230,6 +257,7 @@ export function catalogFromContacts(
     companyDomain?: string
     companyIndustry?: string
     companySize?: string
+    companyRevenue?: string
     attrs?: Attrs
   }>
 ): FieldDef[] {
@@ -259,6 +287,14 @@ export function catalogFromContacts(
       seen.set('companySize', {
         key: 'companySize',
         label: 'Company size',
+        type: 'string',
+        origin: 'identity'
+      })
+    }
+    if (contact.companyRevenue && !seen.has('companyRevenue')) {
+      seen.set('companyRevenue', {
+        key: 'companyRevenue',
+        label: 'Revenue',
         type: 'string',
         origin: 'identity'
       })

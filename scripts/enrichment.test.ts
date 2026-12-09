@@ -127,6 +127,38 @@ describe('upsert_enrichment', () => {
     assert.equal(store.db.contacts.find((c) => c.id === 'c')!.attrs?.funding_stage, undefined)
   })
 
+  it('keeps source columns that are not the identity fields', async () => {
+    const store = fixture()
+    const note = 'g'.repeat(600)
+    const result = await upsertEnrichment(store, config, 'org_a', [
+      {
+        email: 'a@acme.test',
+        company_size: '80',
+        gong_call_url: 'https://gong.example/call/1',
+        work_email: 'ada@acme.com',
+        call_notes: note
+      }
+    ])
+    assert.equal(result.matched, 1)
+    const a = store.db.contacts.find((c) => c.id === 'a')!
+    assert.equal(a.title, 'VP Sales')
+    assert.equal(a.companySize, '80')
+    assert.equal(a.attrs?.gong_call_url, 'https://gong.example/call/1')
+    assert.equal(a.attrs?.work_email, 'ada@acme.com')
+    assert.equal(a.attrs?.call_notes, note)
+    assert.equal(a.attrs?.company_size, '80')
+  })
+
+  it('matches a split name plus company and fills a blank email', async () => {
+    const store = fixture()
+    store.db.contacts.find((c) => c.id === 'a')!.email = ''
+    const result = await upsertEnrichment(store, config, 'org_a', [
+      { first_name: 'Person', last_name: 'a', company: 'Acme', business_email: 'ada@acme.com' }
+    ])
+    assert.equal(result.matched, 1)
+    assert.equal(store.db.contacts.find((c) => c.id === 'a')!.email, 'ada@acme.com')
+  })
+
   it('enrolls held people once enrichment fills the requested fields', async () => {
     const store = fixture(['intent_topics'])
     await enrollPublicSequence(store, config, 'org_a', 'p1')

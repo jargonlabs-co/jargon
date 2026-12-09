@@ -1,16 +1,13 @@
 import type { ServerConfig } from './config'
-import { getConnection, readSecrets } from './connections'
 import type { DataStore } from './store'
 import type { Contact } from './types'
-import { hasReachableContact } from '../shared/priorityOverlay'
 import type { Play, PlayAssignment, PlayView, SequenceOverview } from '../shared/play'
 import { PLAY_TEAMS } from '../shared/play'
-import { hubspotAccessToken, isDemoHubSpot, writeHubSpotContactsToProjects } from './providers/hubspot'
-import { pullQuietDeals } from './providers/hubspotDeals'
 import { lookupQuietWindow } from './providers/places'
 import { setProjectCatalog } from './fieldCatalogSync'
 import { toManualContacts } from './deployContacts'
 import { demoPeopleFor, valueFor } from '../shared/playPeople'
+import { attrString } from '../shared/fieldCatalog'
 
 export async function attachPlay(
   store: DataStore,
@@ -20,34 +17,11 @@ export async function attachPlay(
   play: Play
 ): Promise<void> {
   const next: Play = { ...play, variables: play.variables.map((variable) => ({ ...variable })) }
-  const wantsDeals = play.audience?.kind !== 'upsell' && play.audience?.stageNumber != null
   const wantsObjection = play.variables.some((variable) => variable.key === 'last_call_objection')
   const wantsQuiet = play.variables.some((variable) => variable.key === 'quiet_window')
-  const conn = getConnection(store, orgId, 'hubspot')
-  const hubspotReady = Boolean(conn && conn.status === 'connected' && !isDemoHubSpot(config, conn))
 
-  const existing = store.db.contacts.some((contact) => contact.projectId === projectId && contact.orgId === orgId)
-  if (wantsDeals && play.audience && hubspotReady && conn && !existing) {
-    try {
-      const token = await hubspotAccessToken(store, config, conn)
-      const pull = await pullQuietDeals({
-        accessToken: token,
-        stage: play.audience.stage,
-        inactiveDays: play.audience.inactiveDays
-      })
-      if (pull.stageLabel) next.audience = { ...play.audience, label: audienceLabel(play, pull.stageLabel) }
-      if (pull.warning) next.notice = pull.warning
-      const reachable = pull.prospects.filter(hasReachableContact)
-      if (reachable.length) writeHubSpotContactsToProjects(store, orgId, reachable, projectId)
-      else if (!next.notice) next.notice = 'No matching deals in HubSpot.'
-    } catch (err) {
-      next.notice = err instanceof Error ? err.message : 'HubSpot deals could not be read.'
-    }
-  }
-
-  const pulledLive = wantsDeals && hubspotReady
   const hasPeople = store.db.contacts.some((contact) => contact.projectId === projectId && contact.orgId === orgId)
-  if (!hasPeople && !pulledLive) {
+  if (!hasPeople) {
     const created = toManualContacts(
       orgId,
       projectId,
@@ -64,7 +38,7 @@ export async function attachPlay(
     store.update((db) => {
       db.contacts.push(...created)
     })
-  } else if (hasPeople && !pulledLive) {
+  } else {
     fillMissingPlayValues(store, orgId, projectId, next)
   }
 
@@ -216,7 +190,7 @@ export function sequenceOverviewFor(
   const play = project.play
   const systems = [...new Set(connections.map((row) => providerLabel(row.provider)))]
   const from = systems.join(', ')
-  const fields = catalog.filter((field) => field.origin === 'attrs').slice(0, 8)
+  const fields = catalog.filter((field) => field.origin === 'attrs' && !field.key.startsWith('_') && field.key !== 'talkTrack')
   const sources = play?.variables.length
     ? play.variables.map((variable) => ({
         key: variable.key,
@@ -289,14 +263,10 @@ export function playViewFor(
   }
 }
 
-function audienceLabel(play: Play, stageLabel: string): string {
-  const days = play.audience?.inactiveDays
-  if (days != null) return `${stageLabel} deals with no activity in ${days} days`
-  return `${stageLabel} deals`
-}
-
 function text(value: unknown): string {
   if (typeof value === 'string') return value.trim()
   if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  if (typeof value === 'boolean') return value ? 'true' : 'false'
+  if (Array.isArray(value) || (value && typeof value === 'object')) return attrString(value)
   return ''
 }

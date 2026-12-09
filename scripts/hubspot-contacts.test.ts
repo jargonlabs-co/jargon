@@ -111,7 +111,7 @@ describe('classifyHubSpotPull', () => {
     assert.equal(pull.reachable.length, 1)
     assert.equal(pull.pending.length, 1)
     assert.equal(pull.recentlyPending, 1)
-    assert.match(hubspotEnrichmentWaitMessage(1), /list_crm_contacts/)
+    assert.match(hubspotEnrichmentWaitMessage(1), /upsert_enrichment/)
   })
 
   it('does not treat stale incomplete rows as in-flight enrichment', () => {

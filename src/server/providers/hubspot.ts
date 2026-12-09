@@ -141,7 +141,7 @@ export function isRecentlyTouched(prospect: { lastModifiedAt?: number }, now = D
 export function hubspotEnrichmentWaitMessage(pending: number): string {
   const noun = pending === 1 ? 'contact was' : 'contacts were'
   const verb = pending === 1 ? 'has' : 'have'
-  return `${pending} HubSpot ${noun} just added but still ${verb} no email, phone, or LinkedIn. Wait for enrichment to finish writing into HubSpot, then call list_crm_contacts again. Do not enroll and do not save_research until those fields exist.`
+  return `${pending} ${noun} just added but still ${verb} no email, phone, or LinkedIn. Pass the rows that have those fields to upsert_enrichment. Do not save_research until those fields exist.`
 }
 
 function sleep(ms: number): Promise<void> {

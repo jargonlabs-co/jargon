@@ -106,7 +106,16 @@ export type DeploySpecInput = {
   kind?: ProjectKind
 }
 
-export type ConnectionProvider = 'hubspot' | 'heyreach' | 'postgres' | 'railway' | MailboxProvider
+export type ConnectionProvider =
+  | 'hubspot'
+  | 'heyreach'
+  | 'postgres'
+  | 'railway'
+  | 'gong'
+  | 'salesforce'
+  | MailboxProvider
+/** External sequencer a workspace can push into. */
+export type SequencerProvider = 'gong' | 'salesforce' | 'hubspot'
 /** The customer's own sending mailbox. */
 export type MailboxProvider = 'gmail' | 'outlook'
 export type ConnectionStatus = 'connected' | 'disconnected' | 'error' | 'pending'
@@ -486,6 +495,8 @@ export interface Database {
   mcpAccessTokens: McpAccessToken[]
   suppressions: Suppression[]
   hubspotOutbox: HubSpotOutboxItem[]
+  /** Queue of people waiting to enroll into Gong / Salesforce / HubSpot sequences. */
+  sequencerEnrollOutbox: SequencerEnrollOutboxItem[]
 }
 
 export type SuppressionKind = 'email' | 'domain' | 'phone' | 'linkedin'
@@ -501,6 +512,25 @@ export interface HubSpotOutboxItem {
   email?: string
   kind: 'email' | 'call' | 'note' | 'meeting'
   properties: Record<string, string>
+  attempts: number
+  nextAttemptAt: number
+  lastError?: string
+  createdAt: number
+}
+
+/** One person waiting to enroll into an external sequencer (Gong flow, SF cadence, HubSpot sequence). */
+export interface SequencerEnrollOutboxItem {
+  id: string
+  orgId: string
+  projectId: string
+  provider: SequencerProvider
+  contactId: string
+  /** Gong flow id, Salesforce ActionCadence id/name, or HubSpot sequence id. */
+  externalSequenceId: string
+  /** Gong flowInstanceOwnerEmail or HubSpot senderEmail. */
+  ownerEmail?: string
+  /** HubSpot userId query param, or Salesforce cadence assignee user id. */
+  ownerUserId?: string
   attempts: number
   nextAttemptAt: number
   lastError?: string

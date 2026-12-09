@@ -220,7 +220,7 @@ function createServer(): McpServer {
           .string()
           .min(1)
           .describe(
-            'What to build, plus the people as a markdown table or CSV (Name, Company, Title, Email, LinkedIn). Do not pass a contacts array.'
+            'What to build, plus the people another Claude connector returned, as a markdown table, CSV, or JSON. A name, or a first and last name, is enough. Every column is stored and can be used in a sequence as {{column_name}}. Do not pass a contacts array.'
           )
       })
     },
@@ -240,14 +240,14 @@ function createServer(): McpServer {
     {
       ...display('Set up a new outbound workspace', HINTS.write),
       description:
-        'Create a new outbound workspace (structure only). Do not call this to edit a sequence that already exists — call update_sequence on that projectId, with subject and body set to the rewritten copy. summary is the sentence on Claude\'s Allow card. State goal, audience, and any step count / day span in workspace — Jargon builds the cadence; do not outline Day 0…N in chat. Does not open the workspace. If nextAction says enrichment is still writing, wait, then list_crm_contacts. Do not save_research on empty people. When contacts are ready, research each from its fields (context and attrs from the source), then save_research personalized copy (that enrolls and opens Tasks). Do not treat {{first_name}} placeholders as the send copy. Include a markdown people table or CSV to ingest a list, or omit the table to hydrate Railway, Postgres, or HubSpot. Do not share a web workspace URL — work stays in Claude.',
+        'Create a new outbound workspace (structure only). Do not call this to edit a sequence that already exists — call update_sequence on that projectId, with subject and body set to the rewritten copy. summary is the sentence on Claude\'s Allow card. State goal, audience, and any step count / day span in workspace — Jargon builds the cadence; do not outline Day 0…N in chat. Does not open the workspace. Put the people another Claude connector returned in workspace as a markdown table, CSV, or JSON. A name, or a first and last name, is enough. Every column is stored and can be used in a sequence as {{column_name}}. When email, phone, or LinkedIn is missing, follow nextAction and call upsert_enrichment. When contacts are ready, research each from its fields (context and attrs from the source), then save_research personalized copy (that enrolls and opens Tasks). Do not treat {{first_name}} placeholders as the send copy. Do not share a web workspace URL — work stays in Claude.',
       inputSchema: z.object({
         summary: Summary,
         workspace: z
           .string()
           .min(1)
           .describe(
-            'What to build. Include a markdown people table to ingest a list, or omit the table to hydrate Railway, Postgres, or HubSpot.'
+            'What to build. Include the people another Claude connector returned, as a markdown table, CSV, or JSON. A name, or a first and last name, is enough. Every column is stored and can be used in a sequence as {{column_name}}.'
           )
       })
     },

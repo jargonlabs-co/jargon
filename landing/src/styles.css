@@ -2182,8 +2182,27 @@ button {
 
 .docs {
   max-width: 760px;
+  width: 100%;
   margin: 0 auto;
   padding: 132px clamp(20px, 4vw, 48px) 96px;
+}
+
+.docs-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 132px clamp(20px, 4vw, 48px) 96px;
+}
+
+.docs-shell .docs {
+  margin: 0;
+  padding: 0;
+}
+
+.docs-toc {
+  display: none;
 }
 
 .docs-intro h1 {
@@ -2195,17 +2214,44 @@ button {
   margin-bottom: 16px;
 }
 
-.docs-intro p:last-child {
-  max-width: 38rem;
+.docs-intro > p:last-child {
+  max-width: 42rem;
   font-size: 1.08rem;
   color: var(--text-muted);
   line-height: 1.6;
+}
+
+.docs-note {
+  margin-top: 28px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  font-size: 0.98rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.docs-note strong {
+  display: inline;
+  margin-right: 0.35em;
+}
+
+.docs-note code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  color: var(--accent-strong);
 }
 
 .docs-block {
   margin-top: 48px;
   padding-top: 28px;
   border-top: 1px solid var(--border-subtle);
+  scroll-margin-top: 96px;
+}
+
+.docs-intro {
+  scroll-margin-top: 96px;
 }
 
 .docs-block h2 {
@@ -2216,6 +2262,14 @@ button {
   margin-bottom: 14px;
 }
 
+.docs-block h3 {
+  font-family: var(--font);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 22px 0 10px;
+}
+
 .docs-block p,
 .docs-block li {
   font-size: 1.02rem;
@@ -2223,11 +2277,17 @@ button {
   color: var(--text);
 }
 
-.docs-block ol {
+.docs-block ol,
+.docs-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding-left: 1.25rem;
+  margin: 12px 0;
+}
+
+.docs-list {
+  list-style: disc;
 }
 
 .docs-block .docs-url code,
@@ -2244,13 +2304,14 @@ button {
   word-break: break-word;
 }
 
-.docs-block li code {
+.docs-block li code,
+.docs-block p code {
   font-family: var(--mono);
   font-size: 0.92em;
   color: var(--accent-strong);
 }
 
-.docs-block a:not(.btn) {
+.docs-block a:not(.btn):not(.docs-card) {
   color: var(--accent-strong);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -2264,13 +2325,138 @@ button {
 }
 
 .docs-block pre {
-  margin-bottom: 12px;
+  margin: 12px 0;
 }
 
 .docs-block p + p,
-.docs-block pre + p {
+.docs-block pre + p,
+.docs-block ol + p,
+.docs-block ul + p {
   margin-top: 12px;
+}
+
+.docs-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.docs-card {
+  display: block;
+  padding: 18px 18px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  text-decoration: none !important;
+  color: inherit !important;
+  transition: border-color 0.2s var(--ease), transform 0.2s var(--ease);
+}
+
+.docs-card:hover {
+  border-color: #d8c9b4;
+  transform: translateY(-1px);
+}
+
+.docs-card h3 {
+  font-family: var(--display);
+  font-size: 1.35rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  margin: 0 0 8px;
+}
+
+.docs-card p {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.5;
   color: var(--text-muted);
+}
+
+.docs-table-wrap {
+  margin-top: 16px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-panel);
+}
+
+.docs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.98rem;
+}
+
+.docs-table th,
+.docs-table td {
+  padding: 12px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border-subtle);
+  line-height: 1.45;
+}
+
+.docs-table th {
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+}
+
+.docs-table tr:last-child td {
+  border-bottom: none;
+}
+
+.docs-table code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  color: var(--accent-strong);
+}
+
+@media (min-width: 720px) {
+  .docs-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 980px) {
+  .docs-shell {
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 48px;
+    align-items: start;
+  }
+
+  .docs-toc {
+    display: block;
+    position: sticky;
+    top: 108px;
+    padding-top: 8px;
+  }
+
+  .docs-toc-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 12px;
+  }
+
+  .docs-toc nav {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .docs-toc a {
+    font-size: 0.92rem;
+    line-height: 1.35;
+    color: var(--text-muted);
+    text-decoration: none;
+  }
+
+  .docs-toc a:hover {
+    color: var(--text);
+  }
 }
 
 /* ——— Motion ——— */

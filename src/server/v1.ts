@@ -52,6 +52,8 @@ import { voiceIsLive } from './providers/voice'
 import { platformGmailReady } from './providers/gmail'
 import { mountComplianceRoutes } from './complianceRoutes'
 import { bookPublicMeeting } from './calendar'
+import { listExternalSequences, pushSequenceToExternal } from './sequencerPush'
+import type { SequencerProvider } from './types'
 
 function paramId(value: string | string[] | undefined): string {
   if (!value) return ''
@@ -686,6 +688,45 @@ export function createV1Router(store: DataStore, config: ServerConfig, billing: 
       return
     }
     res.status(201).json({ ...result, sentDue: 0 })
+  })
+
+  router.get('/integrations/:provider/sequences', auth, async (req, res) => {
+    const provider = paramId(req.params.provider) as SequencerProvider
+    if (provider !== 'gong' && provider !== 'salesforce' && provider !== 'hubspot') {
+      res.status(400).json({ error: 'provider must be gong, salesforce, or hubspot' })
+      return
+    }
+    const ownerEmail = typeof req.query.ownerEmail === 'string' ? req.query.ownerEmail : undefined
+    const result = await listExternalSequences(store, config, req.auth!.org.id, provider, ownerEmail)
+    if (!result.ok) {
+      res.status(400).json({ error: result.error })
+      return
+    }
+    res.json(result)
+  })
+
+  router.post('/projects/:id/push-sequence', auth, async (req, res) => {
+    const projectId = paramId(req.params.id)
+    const provider = typeof req.body?.provider === 'string' ? req.body.provider : ''
+    if (provider !== 'gong' && provider !== 'salesforce' && provider !== 'hubspot') {
+      res.status(400).json({ error: 'provider must be gong, salesforce, or hubspot' })
+      return
+    }
+    const contactIds = Array.isArray(req.body?.contactIds)
+      ? req.body.contactIds.filter((id: unknown): id is string => typeof id === 'string')
+      : undefined
+    const result = await pushSequenceToExternal(store, config, req.auth!.org.id, projectId, {
+      provider,
+      externalSequenceId: typeof req.body?.externalSequenceId === 'string' ? req.body.externalSequenceId : '',
+      ownerEmail: typeof req.body?.ownerEmail === 'string' ? req.body.ownerEmail : undefined,
+      ownerUserId: typeof req.body?.ownerUserId === 'string' ? req.body.ownerUserId : undefined,
+      contactIds
+    })
+    if (!result.ok) {
+      res.status(result.error === 'Project not found' ? 404 : 400).json({ error: result.error })
+      return
+    }
+    res.status(201).json(result)
   })
 
   router.post('/projects/:id/research', auth, async (req, res) => {

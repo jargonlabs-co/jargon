@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { normalizeLinkedInUrl } from '../src/shared/linkedinUrl'
 import { compileWorkspaceSpec } from '../src/shared/workspaceSpec'
-import { extractContactsFromPrompt } from '../src/server/deployContacts'
+import { extractContactsFromPrompt, extractContactsReport, toManualContacts } from '../src/server/deployContacts'
+import { interpolateTemplate } from '../src/shared/fieldCatalog'
 
 describe('normalizeLinkedInUrl', () => {
   it('keeps vanity profile URLs', () => {
@@ -47,6 +48,78 @@ describe('extractContactsFromPrompt LinkedIn cells', () => {
     const contacts = extractContactsFromPrompt(prompt)
     assert.ok(contacts)
     assert.equal(contacts![0].linkedinUrl, 'https://www.linkedin.com/in/ACoAABadaLopez')
+  })
+
+  it('reads connector rows with split names and mixed-case columns', () => {
+    const contacts = extractContactsFromPrompt(
+      'Build a dialer\n[{"First Name":"Ada","last_name":"Lopez","Email":"ada@acme.com","account_name":"Acme","intent_topics":"CRM"}]'
+    )
+    assert.ok(contacts)
+    assert.equal(contacts![0].name, 'Ada Lopez')
+    assert.equal(contacts![0].email, 'ada@acme.com')
+    assert.equal(contacts![0].company, 'Acme')
+    assert.equal(contacts![0].attrs?.intent_topics, 'CRM')
+  })
+
+  it('keeps every source column for sequence tokens', () => {
+    const note = 'n'.repeat(600)
+    const wide: Record<string, string> = {
+      Name: 'Ada Lopez',
+      Company: 'Acme',
+      'Company Size': '120',
+      'Account ID': 'acc_9',
+      'Intent Signal': 'hiring',
+      'Work Email': 'ada@acme.com',
+      Revenue: '10M',
+      'Open Roles': ''
+    }
+    for (let i = 1; i <= 45; i++) wide[`custom_${i}`] = `v${i}`
+    wide['Call Notes'] = note
+    const headers = Object.keys(wide)
+    const prompt = [
+      `| ${headers.join(' | ')} |`,
+      `| ${headers.map(() => '---').join(' | ')} |`,
+      `| ${headers.map((key) => wide[key]).join(' | ')} |`
+    ].join('\n')
+    const contacts = extractContactsFromPrompt(prompt)
+    assert.ok(contacts)
+    const row = contacts![0]
+    assert.equal(row.company, 'Acme')
+    assert.equal(row.companySize, '120')
+    assert.equal(row.companyRevenue, '10M')
+    assert.equal(row.email, 'ada@acme.com')
+    assert.equal(row.attrs?.account_id, 'acc_9')
+    assert.equal(row.attrs?.intent_signal, 'hiring')
+    assert.equal(row.attrs?.work_email, 'ada@acme.com')
+    assert.equal(row.attrs?.company_size, '120')
+    assert.equal(row.attrs?.custom_45, 'v45')
+    assert.equal(row.attrs?.call_notes, note)
+    const json = extractContactsFromPrompt(
+      JSON.stringify([
+        {
+          name: 'Ada Lopez',
+          company: 'Acme',
+          open_roles: [{ title: 'AE', url: 'https://jobs.example/ae' }]
+        }
+      ])
+    )
+    assert.deepEqual(json![0].attrs?.open_roles, [{ title: 'AE', url: 'https://jobs.example/ae' }])
+    const stored = toManualContacts('org', 'proj', [row])[0]
+    assert.equal(
+      interpolateTemplate('{{company}} is {{companySize}} ({{account_id}}). {{intent_signal}}. {{call_notes}}', stored),
+      `Acme is 120 (acc_9). hiring. ${note}`
+    )
+    assert.equal(
+      interpolateTemplate('{{open_roles}}', toManualContacts('org', 'proj', json!)[0]),
+      '{"title":"AE","url":"https://jobs.example/ae"}'
+    )
+  })
+
+  it('reports people left out past the 100 row cap', () => {
+    const rows = Array.from({ length: 103 }, (_, i) => ({ first_name: 'Ada', last_name: String(i), email: `a${i}@acme.com` }))
+    const extracted = extractContactsReport(JSON.stringify(rows))
+    assert.equal(extracted?.contacts.length, 100)
+    assert.equal(extracted?.omitted, 3)
   })
 })
 

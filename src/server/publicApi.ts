@@ -56,6 +56,7 @@ import {
 import { catalogFromContacts, interpolateTemplate } from '../shared/fieldCatalog'
 import { normalizeLinkedInUrl } from '../shared/linkedinUrl'
 import {
+  hasReachableContact,
   isPriorityContact,
   isPriorityPipelinePrompt,
   leadIdentity,
@@ -136,6 +137,7 @@ export type PublicContact = {
   attrs?: Record<string, unknown>
   companyIndustry?: string
   companySize?: string
+  companyRevenue?: string
   companyDomain?: string
   channelsDone?: Contact['channelsDone']
   lane?: Contact['lane']
@@ -245,6 +247,7 @@ export function toPublicContact(contact: Contact): PublicContact {
     attrs: contact.attrs && Object.keys(contact.attrs).length ? contact.attrs : undefined,
     companyIndustry: contact.companyIndustry,
     companySize: contact.companySize,
+    companyRevenue: contact.companyRevenue,
     companyDomain: contact.companyDomain,
     channelsDone: contact.channelsDone?.length ? contact.channelsDone : undefined,
     lane: contact.lane,
@@ -531,7 +534,9 @@ export async function deployPublicTool(
         linkedinUrl?: string
         companyIndustry?: string
         companySize?: string
+        companyRevenue?: string
         context?: string[]
+        attrs?: Record<string, unknown>
       }>
     } = {
       projectId,
@@ -579,13 +584,21 @@ export async function deployPublicTool(
         linkedinUrl: c.linkedinUrl || undefined,
         companyIndustry: c.companyIndustry || undefined,
         companySize: c.companySize || undefined,
+        companyRevenue: c.companyRevenue || undefined,
         context: c.context?.length ? c.context : undefined,
+        attrs: c.attrs && Object.keys(c.attrs).length ? c.attrs : undefined,
         ...(wantsCallWindows(prompt) ? callWindowPersonFields(c) : {})
       }))
       const researchAction = willEnrollLater
-        ? `Write personalized talk tracks (channel: call), email copy, and LinkedIn notes for every sequence step from each contact's fields (context and attrs from the source) on these ${listed.total} people. Call save_research for project ${projectId} (pass stepId). Do not invent funding, hiring, or tenure. Do not paste the JSON into chat — save_research enrolls everyone and opens the one workspace. Do not call show_email_workspace, show_tasks, or get_sequence. Do not leave {{first_name}} placeholders as the send copy.`
+        ? `Write personalized talk tracks (channel: call), email copy, and LinkedIn notes for every sequence step from each contact's fields (context and attrs from the source) on these ${listed.total} people. Every source column is stored and can be used in any sequence step as {{column_name}}. Call save_research for project ${projectId} (pass stepId). Do not invent funding, hiring, or tenure. Do not paste the JSON into chat — save_research enrolls everyone and opens the one workspace. Do not call show_email_workspace, show_tasks, or get_sequence. Do not leave {{first_name}} placeholders as the send copy.`
         : `Write personalized email copy from each contact's fields for project ${projectId}. Do not invent company facts. Do not start a sequence.`
       body.nextAction = wantsCallWindows(prompt) ? `${researchAction} ${callWindowClause()}` : researchAction
+      const withoutChannel = store.db.contacts.filter(
+        (contact) => contact.projectId === projectId && !hasReachableContact(contact)
+      )
+      if (withoutChannel.length) {
+        body.nextAction = `${withoutChannel.length} people have no email, phone, or LinkedIn yet. Call upsert_enrichment for project ${projectId} with the rows from the connector that has those fields. Then: ${body.nextAction}`
+      }
     }
     if (requestedFields.length) {
       const missing = store.db.contacts

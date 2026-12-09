@@ -1,11 +1,5 @@
 import type { ServerConfig } from './config'
-import { crmSegmentActive } from './providers/hubspot'
-import {
-  enrollHubSpotContacts,
-  listHubSpotContactsForEnroll,
-  promoteReadyAgentContacts,
-  saveWorkspaceBrief
-} from './publicApi'
+import { promoteReadyAgentContacts, saveWorkspaceBrief } from './publicApi'
 import type { DataStore } from './store'
 import { log, reportError } from './observability'
 
@@ -23,7 +17,7 @@ export function agentIntervalMs(cadence?: string): number {
 }
 
 /**
- * Pull the saved segment onto the agent lane and promote people a reply already marked ready.
+ * Promote people a reply already marked ready.
  * Runs only for workspaces the user allowed. A failure retries in 15 minutes.
  */
 export async function runDueUnattendedAgents(
@@ -38,24 +32,6 @@ export async function runDueUnattendedAgents(
   for (const project of due) {
     const interval = agentIntervalMs(project.brief?.cadence)
     try {
-      const listed = await listHubSpotContactsForEnroll(store, config, project.orgId, project.id)
-      if (!listed.ok) throw new Error(listed.error)
-      if (listed.pendingEnrichment) {
-        saveWorkspaceBrief(store, project.orgId, project.id, { nextAgentRunAt: now + RETRY_MS })
-        continue
-      }
-      if (listed.connected && crmSegmentActive(project.brief?.segment) && listed.contacts.length) {
-        const enrolled = await enrollHubSpotContacts(
-          store,
-          config,
-          project.orgId,
-          project.id,
-          listed.contacts.map((contact) => contact.externalId)
-        )
-        if (!enrolled.ok && !/No HubSpot contacts|None of those contacts/.test(enrolled.error)) {
-          throw new Error(enrolled.error)
-        }
-      }
       promoteReadyAgentContacts(store, project.orgId, project.id)
       saveWorkspaceBrief(store, project.orgId, project.id, { nextAgentRunAt: now + interval })
       ran += 1

@@ -62,67 +62,108 @@ export function PrivacyPage({ signedIn, onOpenApp }: Props) {
         <header className="docs-intro">
           <p className="eyebrow">Privacy</p>
           <h1>Privacy policy.</h1>
-          <p>Effective December 4, 2026. This page describes how Jargon handles information on jargonlabs.co.</p>
+          <p>
+            Effective December 10, 2026. This policy describes how Jargon handles information when you
+            use jargonlabs.co and the Jargon service.
+          </p>
         </header>
 
         <section className="docs-block">
           <h2>Who we are</h2>
           <p>
-            Jargon helps sales teams turn a signal into the next email, call, or LinkedIn message,
-            including from Claude and ChatGPT. Questions about this policy go to{' '}
+            Jargon helps sales teams send the next email, call, or LinkedIn message, including from
+            Claude and ChatGPT. Questions about this policy go to{' '}
             <a href="mailto:tara@jargonlabs.co">tara@jargonlabs.co</a>.
           </p>
         </section>
 
         <section className="docs-block">
-          <h2>Information we collect</h2>
-          <p>Account information: your name, email, company name, and login credentials.</p>
+          <h2>Customer information</h2>
+          <p>Jargon does not store customer information.</p>
           <p>
-            Workspace information you provide or connect: contact names, job titles, companies, email
-            addresses, phone numbers, LinkedIn URLs, CRM fields, notes, sequences, drafts, and call
-            outcomes.
+            Contact records, CRM fields, warehouse rows, and the contents of messages stay in the
+            systems you already use. Your CRM, warehouse, and mailbox remain the source of that
+            information. Jargon reads it only to carry out the email, call, or message you request,
+            and does not keep a copy.
           </p>
           <p>
-            Product activity: which messages and calls you send, credit use, and billing status. Card
-            numbers are collected by Stripe, not stored by Jargon.
-          </p>
-        </section>
-
-        <section className="docs-block">
-          <h2>How we use it</h2>
-          <p>We use this information to run your account, carry out the outreach you direct, bill you, and keep the service secure. We do not sell personal information.</p>
-        </section>
-
-        <section className="docs-block">
-          <h2>Who receives it</h2>
-          <p>
-            People and companies you choose to email, call, or message receive the content you send
-            them.
-          </p>
-          <p>
-            Claude and ChatGPT receive the workspace information needed to run a request when you
-            connect Jargon there. Their privacy settings control whether that provider trains on what
-            you submit. Check those settings before sharing personal information.
-          </p>
-          <p>
-            Services you connect, such as HubSpot, Google, Microsoft, or Railway, exchange the data
-            you authorize. Supabase handles account login. Stripe handles payment. Plivo carries
-            phone calls. Our hosting providers store the service so it can run.
+            We do not sell customer information, share it for advertising, or use it to train models.
+            A request you make in Claude or ChatGPT is handled under that provider&apos;s own terms
+            and privacy settings.
           </p>
         </section>
 
         <section className="docs-block">
-          <h2>How long we keep it</h2>
+          <h2>Your account</h2>
           <p>
-            We keep account and workspace information while your account is open, and longer when we
-            need it for billing, security, or legal obligations. You can disconnect an integration
-            from your account, and you can email us to ask for your workspace to be deleted.
+            To sign you in and bill the workspace, we keep your name, work email, company name, and
+            subscription status. Card numbers are collected and stored by Stripe.
+          </p>
+          <p>
+            For this account information, Jargon is the business that decides why it is used. For
+            customer information you process through the service, you decide the purpose and Jargon
+            acts on your instructions. A data processing addendum is available on request.
+          </p>
+        </section>
+
+        <section className="docs-block">
+          <h2>Who receives information</h2>
+          <p>
+            The person or company you choose to email, call, or message receives what you send them.
+            That send goes through the mailbox or channel you use for it.
+          </p>
+          <p>
+            Login and payment providers process account and billing details so the account can run.
+            We do not give them your customer information.
+          </p>
+        </section>
+
+        <section className="docs-block">
+          <h2>How long account information is kept</h2>
+          <p>
+            Account and billing records stay while the workspace is open, and longer when a billing,
+            security, or legal obligation requires it. You can ask us to delete the account by
+            emailing <a href="mailto:tara@jargonlabs.co">tara@jargonlabs.co</a>.
+          </p>
+        </section>
+
+        <section className="docs-block">
+          <h2>Security</h2>
+          <p>
+            We protect account information with access controls and encryption in transit. Connection
+            credentials you authorize are encrypted.
+          </p>
+        </section>
+
+        <section className="docs-block">
+          <h2>Your rights</h2>
+          <p>
+            You can ask to access, correct, export, or delete the account information we hold, and
+            you can object to processing where the law gives you that right. Email{' '}
+            <a href="mailto:tara@jargonlabs.co">tara@jargonlabs.co</a>. We will not discriminate
+            against you for asking.
+          </p>
+          <p>
+            If your information was included in a message a Jargon customer sent, contact that
+            customer. We will help them respond.
+          </p>
+        </section>
+
+        <section className="docs-block">
+          <h2>Children</h2>
+          <p>
+            Jargon is a business service and is not directed to children under 16. We do not
+            knowingly collect personal information from them.
           </p>
         </section>
 
         <section className="docs-block">
           <h2>Changes</h2>
-          <p>If this policy changes, the new version will be published on this page with a new effective date.</p>
+          <p>
+            If this policy changes, the new version will be published on this page with a new
+            effective date. If a change materially affects account information, we will notify
+            account owners by email or in the product.
+          </p>
         </section>
       </main>
 
